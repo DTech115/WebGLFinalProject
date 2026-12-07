@@ -1,6 +1,20 @@
 // TO ADD:
-// - turning animation while walking
 // - unique flying camera controls
+// - fix camera collisions
+// - sfx
+// - fire shot
+// - better lighting
+// - gameplay
+// GAMEPLAY PLAN:
+// - toothless [player] must find the light fury
+// - astrid, who spawns at the beginning of the game, will offer help to find the light fury
+//      if the player finds all the friendly dragons in berk
+// - hostile dragons will patrol the skies & cliffs that can attack the player if they get too close
+// - the player can fire at hostile dragons to defeat them
+// - upon finding friendly dragons, they will follow the player back to Astrid
+// - finding every dragon will spawn the light fury and astrid will hint to her location
+// - shrek easter egg
+// - waffles that boost speed
 
 import * as THREE from 'three';
 
@@ -32,7 +46,7 @@ const camera = new THREE.PerspectiveCamera(
     75,
     window.innerWidth / window.innerHeight,
     0.1,
-    1000
+    5000
 );
 
 
@@ -40,8 +54,22 @@ const lastPlayerPos = new THREE.Vector3();
 const moved = new THREE.Vector3();
 let cameraStart = false;
 
-function updateCamera()
+const camOffset = new THREE.Vector3();
+// radius is length/scroll wheel
+// theta is how far around the cam is, left/right
+// phi is high or low, overhead/underneath
+const camSpherical = new THREE.Spherical();
+let dragging = false;
+
+const CAM_FOLLOW = 4;       // higher = snappier swing
+const CAM_LEVEL_PHI = 1.3;     // slightly above him in level flight
+const GROUND_MAX_PHI = Math.PI / 2 - 0.05;
+const FLY_MAX_PHI = 2.3;    
+
+function updateCamera(dt)
 {
+
+    // not flying, moving, or mouse is dragged means view is left alone
     if (!cameraStart) {
         controls.target.copy(player.position).y += 1.5;
         camera.position.set(player.position.x, 7, player.position.z + 10);
@@ -50,13 +78,41 @@ function updateCamera()
         return;
     }
 
-    // how far did the player move since last frame?
-    moved.copy(player.position).sub(lastPlayerPos);
-    lastPlayerPos.copy(player.position);
 
     // slide the camera and its orbit point along with the player
+    moved.copy(player.position).sub(lastPlayerPos);
+    lastPlayerPos.copy(player.position);
     camera.position.add(moved);
     controls.target.add(moved);
+
+    const flying = mode === 'flying';
+
+    // ease the limit back after landing so the view doesn't snap
+    controls.maxPolarAngle = flying
+        ? FLY_MAX_PHI
+        : THREE.MathUtils.damp(controls.maxPolarAngle, GROUND_MAX_PHI, 4, dt);
+
+    const moving = keys['ArrowUp'] || keys['ArrowDown'] || keys[' '] || keys['Shift'];
+    if (!flying || !moving || dragging) return;
+
+    camOffset.copy(camera.position).sub(controls.target);
+    camSpherical.setFromVector3(camOffset);
+
+    // directly behind his heading
+    const wantTheta = player.rotation.y + Math.PI;
+
+    // climbing: camera drops & looks up. diving: rises & looks down
+    const pitch = Math.atan2(velocity.y, Math.hypot(velocity.x, velocity.z));
+    const wantPhi = CAM_LEVEL_PHI + THREE.MathUtils.clamp(pitch, -0.8, 0.8) * 0.8;
+
+    // take the short way around the circle
+    const diff = wantTheta - camSpherical.theta;
+    const shortest = Math.atan2(Math.sin(diff), Math.cos(diff));
+
+    camSpherical.theta += shortest * (1 - Math.exp(-CAM_FOLLOW * dt));
+    camSpherical.phi = THREE.MathUtils.damp(camSpherical.phi, wantPhi, CAM_FOLLOW, dt);
+
+    camera.position.setFromSpherical(camSpherical).add(controls.target);
 }
 
 // OBSTACLES LIST
@@ -86,6 +142,8 @@ controls.enablePan = false;
 controls.minDistance = 4;
 controls.maxDistance = 20;
 controls.maxPolarAngle = Math.PI / 2 - 0.05;
+controls.addEventListener('start', () => dragging = true);
+controls.addEventListener('end', () => dragging = false);
 
 // KEY CONTROLS
 window.addEventListener(
@@ -135,17 +193,15 @@ audioLoader.load("audio/waffles.mp3", function(buffer) {
     waffleSound.setBuffer(buffer);
 })
 // shrek music
-const shrekMusic = new THREE.PositionalAudio(listener);
-audioLoader.load("audio/toothless.mp3", function(buffer) {
-    shrekMusic.setBuffer(buffer);
-    shrekMusic.setLoop(true);
-    shrekMusic.setVolume(10);
-    shrekMusic.setMaxDistance(20);
-    // shrekMusic.setRolloffFactor(1);
-    shrekMusic.play();
-})
-
-
+// const shrekMusic = new THREE.PositionalAudio(listener);
+// audioLoader.load("audio/toothless.mp3", function(buffer) {
+//     shrekMusic.setBuffer(buffer);
+//     shrekMusic.setLoop(true);
+//     shrekMusic.setVolume(10);
+//     shrekMusic.setMaxDistance(20);
+//     // shrekMusic.setRolloffFactor(1);
+//     shrekMusic.play();
+// })
 
 
 // ----------------------------------------------------
@@ -937,12 +993,6 @@ function animate() {
 
     requestAnimationFrame(animate);
 
-    if (player) {
-        updateCamera();
-    }
-
-    controls.update();
-
     const delta = clock.getDelta();
     for (const mixer of mixers) {
         mixer.update(delta);
@@ -1040,6 +1090,12 @@ function animate() {
             }
         }
     }
+
+    if (player) {
+        updateCamera(dt);
+    }
+    controls.update();
+
     renderer.render(scene, camera);
 }
 
