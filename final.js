@@ -1,3 +1,8 @@
+// TO ADD:
+// turning animation while walking
+// unique flying camera controls
+// 
+
 import * as THREE from 'three';
 
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -193,9 +198,9 @@ let onGround = false;
 let lastSpaceTap = 0;
 const JUMP_SPEED = 15;
 const DOUBLE_TAP_MS = 300;
-const FLY_SPEED = 50;
-const CLIMB_SPEED = 25;
-const DIVE_SPEED = -40;
+const FLY_SPEED = 55;
+const CLIMB_SPEED = 35;
+const DIVE_SPEED = -60;
 const MAX_ALTITUDE = 1500;
 const JUMP_ANIM_STRETCH = 1.6;
 const LEDGE_DELAY = 0.5;
@@ -207,7 +212,7 @@ let playerFlyAction;
 let playerFlyStartAction;
 let playerFlyEndAction;
 let playerHoverAction;
-let animPhase = 'ground';  // 'ground', 'jumpUp', 'jumpDown', 'takeoff', 'flying', 'landing'
+let animPhase = 'ground';  // 'ground', 'jumpUp', 'takeoff', 'flying', 'landing'
 
 
 // MAP
@@ -905,13 +910,21 @@ function updateTilt(dt) {
             target = -Math.atan2(front - back, SLOPE_HALF_LEN * 2);
             target = THREE.MathUtils.clamp(target, -MAX_TILT, MAX_TILT);
         }
+    // diving nose down while flying
     } else if (mode === 'flying' && keys['Shift']) {
         target = MAX_TILT + 0.2;
+    // climbing nose up while flying
     } else if (mode === 'flying' && keys[' ']) {
         target = -MAX_TILT;
     }
 
     player.rotation.x = THREE.MathUtils.damp(player.rotation.x, target, TILT_SMOOTH, dt);
+}
+
+function updateBank(dt) {
+    const turn = (keys['ArrowRight'] ? 1 : 0) - (keys['ArrowLeft'] ? 1 : 0);
+    const target = mode === 'flying' ? turn * MAX_TILT * 0.7 : 0;
+    player.rotation.z = THREE.MathUtils.damp(player.rotation.z, target, TILT_SMOOTH, dt);
 }
 
 // ----------------------------------------------------
@@ -950,7 +963,6 @@ function animate() {
             velocity.z = targetZ * playerSpeed;
             velocity.y -= GRAVITY * dt;
         } else {    // flying
-            // climb
             const climb = (keys[' '] ? 1 : 0) - (keys['Shift'] ? 1 : 0);
             velocity.x = THREE.MathUtils.damp(velocity.x, targetX * FLY_SPEED, 4, dt);
             velocity.z = THREE.MathUtils.damp(velocity.z, targetZ * FLY_SPEED, 4, dt);
@@ -970,6 +982,7 @@ function animate() {
         }
 
         updateTilt(dt);
+        updateBank(dt);
 
         // animation + sound
         const turning = keys['ArrowLeft'] || keys['ArrowRight'];
@@ -1007,6 +1020,7 @@ function animate() {
         // flying
         } else {
             walkingSound.stop();
+
             if (animPhase === 'flying') {
                 // flapping while cruising, hovering while still
                 if (animPhase === 'flying') {
