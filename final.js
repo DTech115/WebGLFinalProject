@@ -1,5 +1,4 @@
 // TO ADD:
-// - unique flying camera controls
 // - fix camera collisions
 // - sfx
 // - fire shot
@@ -182,16 +181,14 @@ audioLoader.load(
         interactSound.setVolume(0.5);
     }
 );
-// walking sounds for donkey
+// looped walking sounds for toothless
 const walkingSound = new THREE.Audio(listener);
 audioLoader.load("audio/walking.mp3", function(buffer) {
     walkingSound.setBuffer(buffer);
+    walkingSound.setLoop(true);
+    walkingSound.setVolume(0.8);
 });
-// waffle voice line for donkey upon eating
-const waffleSound = new THREE.Audio(listener);
-audioLoader.load("audio/waffles.mp3", function(buffer) {
-    waffleSound.setBuffer(buffer);
-})
+
 // shrek music
 // const shrekMusic = new THREE.PositionalAudio(listener);
 // audioLoader.load("audio/toothless.mp3", function(buffer) {
@@ -1060,7 +1057,7 @@ function animate() {
 
         // walking
         if (animPhase === 'ground') {
-            if (moving && onGround) {
+            if (moving) {
                 if (!walkingSound.isPlaying) {
                     walkingSound.play();
                 }
@@ -1068,7 +1065,7 @@ function animate() {
                 walkingSound.stop();
             }
             const pureTurn = forward === 0 && turning;
-            playerWalkAction.timeScale = (forward < 0 ? -1 : 1) * (pureTurn ? 0.5 : 1);
+            playerWalkAction.timeScale = (forward < 0 ? -1 : 1) * (pureTurn ? 0.5 : 1.5);
 
             // turn animations
             if (turning && mode === 'walking') {
