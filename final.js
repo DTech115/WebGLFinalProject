@@ -195,6 +195,7 @@ const JUMP_SPEED = 15;
 const DOUBLE_TAP_MS = 300;
 const FLY_SPEED = 50;
 const CLIMB_SPEED = 25;
+const DIVE_SPEED = -40;
 const MAX_ALTITUDE = 1500;
 const JUMP_ANIM_STRETCH = 1.6;
 const LEDGE_DELAY = 0.5;
@@ -305,7 +306,7 @@ modelLoader.load('models/night_fury.glb', (gltf) => {
     player.position.set(0, 12, 200);
     player.scale.set(5, 5, 5.5);
     player.rotation.y = Math.PI;
-    player.rotation.order = 'YXZ';   // yaw first, then pitch in his *local* frame
+    player.rotation.order = 'YXZ';   // yaw first, then pitch in his local frame
     scene.add(player);
 
     playerMixer = new THREE.AnimationMixer(player);
@@ -812,7 +813,6 @@ window.addEventListener("resize", () => {
 
 
 const playerBox = new THREE.Box3();
-const kingBox = new THREE.Box3();
 let obstacleBox = new THREE.Box3();
 
 // helper function
@@ -827,8 +827,10 @@ function playerCollision() {
     }
     return false;
 }
-
+// ------------------------------------------------
 // ANIMATION FUNCTIONS
+// ------------------------------------------------
+
 // for animation changes
 function setAction(next) {
     if (next === playerCurrentAction) {
@@ -873,7 +875,7 @@ function startLanding(speed = 1) {
 
 const SLOPE_HALF_LEN = 0.7;         // how far ahead/behind to probe [about his half-length]
 const MAX_TILT = THREE.MathUtils.degToRad(35);        // never tilt past this
-const TILT_SMOOTH = 8;      // higher = snappier
+const TILT_SMOOTH = 5;      // higher = snappier
 
 const probeRay = new THREE.Ray();
 const probeOrigin = new THREE.Vector3();
@@ -903,6 +905,10 @@ function updateTilt(dt) {
             target = -Math.atan2(front - back, SLOPE_HALF_LEN * 2);
             target = THREE.MathUtils.clamp(target, -MAX_TILT, MAX_TILT);
         }
+    } else if (mode === 'flying' && keys['Shift']) {
+        target = MAX_TILT + 0.2;
+    } else if (mode === 'flying' && keys[' ']) {
+        target = -MAX_TILT;
     }
 
     player.rotation.x = THREE.MathUtils.damp(player.rotation.x, target, TILT_SMOOTH, dt);
@@ -944,10 +950,12 @@ function animate() {
             velocity.z = targetZ * playerSpeed;
             velocity.y -= GRAVITY * dt;
         } else {    // flying
+            // climb
             const climb = (keys[' '] ? 1 : 0) - (keys['Shift'] ? 1 : 0);
             velocity.x = THREE.MathUtils.damp(velocity.x, targetX * FLY_SPEED, 4, dt);
             velocity.z = THREE.MathUtils.damp(velocity.z, targetZ * FLY_SPEED, 4, dt);
-            velocity.y = THREE.MathUtils.damp(velocity.y, climb * CLIMB_SPEED, 6, dt);
+            const verticalSpeed = climb < 0 ? DIVE_SPEED : climb * CLIMB_SPEED;
+            velocity.y = THREE.MathUtils.damp(velocity.y, verticalSpeed, 6, dt);
 
             if (onGround && climb < 0) {
                 mode = 'walking';   // hold Shift to land
@@ -984,9 +992,7 @@ function animate() {
             startFreeFall();
         }
 
-        // movement cuts landing short once halfway
-
-
+        // walking
         if (animPhase === 'ground') {
             if (moving && onGround) {
                 if (!walkingSound.isPlaying) {
@@ -998,6 +1004,7 @@ function animate() {
             const pureTurn = forward === 0 && turning;
             playerWalkAction.timeScale = (forward < 0 ? -1 : 1) * (pureTurn ? 0.5 : 1);
             setAction(moving ? playerWalkAction : playerIdleAction);
+        // flying
         } else {
             walkingSound.stop();
             if (animPhase === 'flying') {
