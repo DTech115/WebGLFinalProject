@@ -168,6 +168,8 @@ const SHOW_HITBOXES = false;
 // addHitbox(-13, -30, 20, 20, 6);      // market 1
 // addHitbox(15, -30, 20, 20, 6);      // market 2
 
+
+// VARIABLES
 const modelLoader = new GLTFLoader();
 const clock = new THREE.Clock();
 const walkers = [];
@@ -194,9 +196,12 @@ const DOUBLE_TAP_MS = 300;
 const FLY_SPEED = 50;
 const CLIMB_SPEED = 20;
 const MAX_ALTITUDE = 1500;
+const JUMP_ANIM_STRETCH = 1.6;
+const FALL_TRUGGER = 15;
 let playerFlyAction;
 let playerFlyStartAction;
 let playerFlyEndAction;
+let playerHoverAction;
 let animPhase = 'ground';  // 'ground', 'jumpUp', 'jumpDown', 'takeoff', 'flying', 'landing'
 
 
@@ -296,6 +301,7 @@ modelLoader.load('models/night_fury.glb', (gltf) => {
     playerFlyStartAction = playerMixer.clipAction(gltf.animations[11]);
     playerFlyAction = playerMixer.clipAction(gltf.animations[9]);
     playerFlyEndAction = playerMixer.clipAction(gltf.animations[10]);
+    playerHoverAction = playerMixer.clipAction(gltf.animations[6]);
 
     playerMixer.addEventListener('finished', (event) => {
         if (event.action === playerFlyStartAction && animPhase === 'takeoff') {
@@ -304,6 +310,10 @@ modelLoader.load('models/night_fury.glb', (gltf) => {
         }
         if (event.action === playerFlyEndAction && animPhase === 'landing') {
             animPhase = 'ground';
+        }
+        if (event.action === playerFlyAction && animPhase === 'jumpDown') {
+            animPhase = 'falling';
+            setAction(playerHoverAction);
         }
     });
 
@@ -598,7 +608,7 @@ window.addEventListener(
                 startTakeoff();
             }
             else {
-                startFall();
+                startFreeFall();
             }
             lastSpaceTap = 0; // reset lastSpaceTap to avoid triple tap
         } else {
@@ -803,6 +813,7 @@ function playerCollision() {
     return false;
 }
 
+// ANIMATION FUNCTIONS
 // for animation changes
 function setAction(next) {
     if (next === playerCurrentAction) {
@@ -815,7 +826,7 @@ function setAction(next) {
 
 // for playing an animation once
 function playOnce(action, speed = 1, fadeIn = 0.1) {
-    if (playerAction !== action) {
+    if (playerCurrentAction !== action) {
         playerCurrentAction?.fadeOut(fadeIn);
     }
     action.reset();
@@ -828,14 +839,18 @@ function playOnce(action, speed = 1, fadeIn = 0.1) {
 
 // jump speeds with physics, rise time = JUMP_SPEED / GRAVITY
 function startJump() {
-    const t = JUMP_SPEED / GRAVITY;
+    const t = JUMP_SPEED / GRAVITY * JUMP_ANIM_STRETCH;
     animPhase = 'jumpUp';
     playOnce(playerFlyStartAction, playerFlyStartAction.getClip().duration / t);
 }
 function startFall() {
-    const t = JUMP_SPEED / GRAVITY;
+    const t = JUMP_SPEED / GRAVITY * JUMP_ANIM_STRETCH;
     animPhase = 'jumpDown';
     playOnce(playerFlyEndAction, playerFlyEndAction.getClip().duration / t);
+}
+function startFreeFall() {
+    animPhase = 'falling';
+    playOnce(playerHoverAction);
 }
 function startTakeoff() {
     animPhase = 'takeoff';
@@ -907,8 +922,13 @@ function animate() {
         if (animPhase === 'jumpUp' && velocity.y <= 0) {
             startFall();
         }
-        if ((animPhase === 'jumpUp' || animPhase === 'jumpDown') && onGround) {
+        if ((animPhase === 'jumpUp' || animPhase === 'jumpDown' || animPhase === 'falling') && onGround) {
             animPhase = 'ground';
+        }
+
+        // walked or knocked off a ledge
+        if (animPhase === 'ground' && mode === 'walking' && !onGround && velocity.y < -FALL_TRUGGER) {
+            startFreeFall();
         }
 
         if (animPhase === 'ground') {
@@ -924,6 +944,14 @@ function animate() {
             setAction(moving ? playerWalkAction : playerIdleAction);
         } else {
             walkingSound.stop();
+            if (animPhase === 'flying') {
+                // flapping while cruising, hovering while still
+                if (animPhase === 'flying') {
+                    playerHoverAction.setLoop(THREE.LoopRepeat, Infinity);
+                    playerHoverAction.clampWhenFinished = false;
+                }
+                setAction(forward !== 0 ? playerFlyAction : playerHoverAction);
+            }
         }
     }
     renderer.render(scene, camera);
