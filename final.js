@@ -199,6 +199,8 @@ const MAX_ALTITUDE = 1500;
 const JUMP_ANIM_STRETCH = 1.6;
 const LEDGE_DELAY = 0.5;
 const LAND_SPEED = 1.5;
+const WALKABLE_ANGLE = 50;
+const WALKABLE_Y = Math.cos(THREE.MathUtils.degToRad(WALKABLE_ANGLE));
 let airTime = 0;
 let playerFlyAction;
 let playerFlyStartAction;
@@ -275,8 +277,16 @@ function collide(dt) {
                 pushDir.subVectors(capPoint, triPoint);
                 if (pushDir.lengthSq() === 0) return;
                 pushDir.normalize();
-                seg.start.addScaledVector(pushDir, depth);
-                seg.end.addScaledVector(pushDir, depth);
+                if (pushDir.y >= WALKABLE_Y) {
+                    // gentle slope, purely verticale resolve
+                    const lift = depth / pushDir.y;
+                    seg.start.y += lift;
+                    seg.end.y += lift;
+                } else {
+                    // steep slope, push away from the triangle
+                    seg.start.addScaledVector(pushDir, depth);
+                    seg.end.addScaledVector(pushDir, depth);
+                }
             }
         }
     });
@@ -295,6 +305,7 @@ modelLoader.load('models/night_fury.glb', (gltf) => {
     player.position.set(0, 12, 200);
     player.scale.set(5, 5, 5.5);
     player.rotation.y = Math.PI;
+    player.rotation.order = 'YXZ';   // yaw first, then pitch in his *local* frame
     scene.add(player);
 
     playerMixer = new THREE.AnimationMixer(player);
@@ -860,6 +871,43 @@ function startLanding(speed = 1) {
     playOnce(playerFlyEndAction, speed, 0.1);
 }
 
+const SLOPE_HALF_LEN = 0.7;         // how far ahead/behind to probe [about his half-length]
+const MAX_TILT = THREE.MathUtils.degToRad(35);        // never tilt past this
+const TILT_SMOOTH = 8;      // higher = snappier
+
+const probeRay = new THREE.Ray();
+const probeOrigin = new THREE.Vector3();
+const probeDown = new THREE.Vector3(0, -1, 0);
+
+function groundHeightAt(x, y, z) {
+    probeOrigin.set(x, y, z);
+    probeRay.set(probeOrigin, probeDown);
+    const hit = colGeo.boundsTree.raycastFirst(probeRay, THREE.DoubleSide);
+    return hit ? hit.point.y : null;
+}
+
+function updateTilt(dt) {
+    let target = 0;     // default: level out [air, flight, etc.]
+
+    if (colGeo && animPhase === 'ground' && onGround) {
+        const p = player.position;
+        const sx = Math.sin(player.rotation.y) * SLOPE_HALF_LEN;
+        const sz = Math.cos(player.rotation.y) * SLOPE_HALF_LEN;
+        const rayY = p.y + 1.5;                        // start above the feet, shoot down
+
+        const front = groundHeightAt(p.x + sx, rayY, p.z + sz);
+        const back  = groundHeightAt(p.x - sx, rayY, p.z - sz);
+
+        if (front !== null && back !== null) {
+            // uphill [front higher] = nose up = negative X rotation
+            target = -Math.atan2(front - back, SLOPE_HALF_LEN * 2);
+            target = THREE.MathUtils.clamp(target, -MAX_TILT, MAX_TILT);
+        }
+    }
+
+    player.rotation.x = THREE.MathUtils.damp(player.rotation.x, target, TILT_SMOOTH, dt);
+}
+
 // ----------------------------------------------------
 // Animation Loop
 // ----------------------------------------------------
@@ -912,6 +960,8 @@ function animate() {
             player.position.y = Math.min(player.position.y, MAX_ALTITUDE);
             collide(dt);
         }
+
+        updateTilt(dt);
 
         // animation + sound
         const turning = keys['ArrowLeft'] || keys['ArrowRight'];
