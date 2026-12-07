@@ -1,7 +1,6 @@
 // TO ADD:
-// turning animation while walking
-// unique flying camera controls
-// 
+// - turning animation while walking
+// - unique flying camera controls
 
 import * as THREE from 'three';
 
@@ -212,6 +211,8 @@ let playerFlyAction;
 let playerFlyStartAction;
 let playerFlyEndAction;
 let playerHoverAction;
+let playerTurnLeftAction;
+let playerTurnRightAction;
 let animPhase = 'ground';  // 'ground', 'jumpUp', 'takeoff', 'flying', 'landing'
 
 
@@ -321,6 +322,8 @@ modelLoader.load('models/night_fury.glb', (gltf) => {
     playerFlyAction = playerMixer.clipAction(gltf.animations[9]);
     playerFlyEndAction = playerMixer.clipAction(gltf.animations[10]);
     playerHoverAction = playerMixer.clipAction(gltf.animations[6]);
+    playerTurnLeftAction = playerMixer.clipAction(gltf.animations[18]);
+    playerTurnRightAction = playerMixer.clipAction(gltf.animations[19]);
 
     playerMixer.addEventListener('finished', (event) => {
         if (event.action === playerFlyStartAction) {
@@ -1016,7 +1019,13 @@ function animate() {
             }
             const pureTurn = forward === 0 && turning;
             playerWalkAction.timeScale = (forward < 0 ? -1 : 1) * (pureTurn ? 0.5 : 1);
-            setAction(moving ? playerWalkAction : playerIdleAction);
+
+            // turn animations
+            if (turning && mode === 'walking') {
+                setAction(keys['ArrowLeft'] ? playerTurnLeftAction : playerTurnRightAction);
+            } else {
+                setAction(moving ? playerWalkAction : playerIdleAction);
+            }
         // flying
         } else {
             walkingSound.stop();
