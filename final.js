@@ -176,16 +176,6 @@ const keys = {};
 const obstacleBoxes = obstacles.map(m => new THREE.Box3().setFromObject(m));
 let player;
 const playerSpeed = 20;
-let king;
-let kingDirection = 1;
-const kingSpeed = 4;
-const kingMinZ = -6;
-const kingMaxZ = 10;
-let kingWalkAction;
-let kingWaveAction;
-let kingState = 'walk';
-let waveTimer = 0;
-const wavePause = 1.66;
 let playerMixer;
 let playerIdleAction;
 let playerWalkAction;
@@ -196,11 +186,24 @@ let pickupAction;
 let pendingWaffle;
 let waffles = [];
 let score = 0;
+let mode = 'walking';
+let onGround = false;
+let lastSpaceTap = 0;
+const JUMP_SPEED = 15;
+const DOUBLE_TAP_MS = 300;
+const FLY_SPEED = 50;
+const CLIMB_SPEED = 20;
+const MAX_ALTITUDE = 1500;
+let playerFlyAction;
+let playerFlyStartAction;
+let playerFlyEndAction;
+let animPhase = 'ground';  // 'ground', 'jumpUp', 'jumpDown', 'takeoff', 'flying', 'landing'
+
 
 // MAP
-
 let colGeo = null;
 
+// berk map placement so there's a collision mesh for the player to walk on
 new GLTFLoader().load('models/berk.glb', gltf => {
     const berk = gltf.scene;
     scene.add(berk);
@@ -210,7 +213,7 @@ new GLTFLoader().load('models/berk.glb', gltf => {
         if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
     });
 
-    // handy: tells you how big the map is, so you can place the player sensibly
+    // tells how big the map is for placement
     const size = new THREE.Box3().setFromObject(berk);
     console.log('berk bounds', size.min, size.max);
 
@@ -228,9 +231,10 @@ new GLTFLoader().load('models/berk.glb', gltf => {
     console.log('collision tris', colGeo.attributes.position.count / 3);
 });
 
-const RADIUS = 0.6;     // how fat the donkey is
-const HEIGHT = 2.0;     // how tall
+const RADIUS = 1.5;     // how fat the player is
+const HEIGHT = 2.4;     // how tall
 const GRAVITY = 30;
+const FOOT_LIFT = 0.25;    // how far the capsule bottom floats above the feet
 const velocity = new THREE.Vector3();
 
 const seg = new THREE.Line3();
@@ -240,12 +244,14 @@ const capPoint = new THREE.Vector3();
 const pushDir = new THREE.Vector3();
 const newFeet = new THREE.Vector3();
 
+// NEW COLLISION DETECTION FOR MAP!
 function collide(dt) {
     const p = player.position;
+    const base = p.y + RADIUS + FOOT_LIFT;
 
     // capsule spine, from just above the feet to just below the head
-    seg.start.set(p.x, p.y + RADIUS, p.z);
-    seg.end.set(p.x, p.y + HEIGHT - RADIUS, p.z);
+    seg.start.set(p.x, base, p.z);
+    seg.end.set(p.x, Math.max(base, p.y + HEIGHT - RADIUS), p.z);
 
     tmpBox.makeEmpty();
     tmpBox.expandByPoint(seg.start);
@@ -268,27 +274,39 @@ function collide(dt) {
         }
     });
 
-    newFeet.set(seg.start.x, seg.start.y - RADIUS, seg.start.z);
+    newFeet.set(seg.start.x, seg.start.y - RADIUS - FOOT_LIFT, seg.start.z);
     const grounded = (newFeet.y - p.y) > Math.abs(dt * velocity.y * 0.25);
+    onGround = grounded; 
     p.copy(newFeet);
 
     if (grounded) velocity.y = 0;   // standing on something, stop falling
 }
 
-// modelLoader.load('models/berk.glb', (gltf) => {
-//     scene.add(gltf.scene);
-// });
-
-// PLAYER [donkey]
-modelLoader.load('models/donkey.glb', (gltf) => {
+// PLAYER [toothless]
+modelLoader.load('models/night_fury.glb', (gltf) => {
     player = gltf.scene;
-    player.position.set(0, 0, 15);
+    player.position.set(0, 15, 200);
+    player.scale.set(6, 6, 6);
     player.rotation.y = Math.PI;
     scene.add(player);
 
     playerMixer = new THREE.AnimationMixer(player);
-    playerIdleAction = playerMixer.clipAction(gltf.animations[12]);
-    playerWalkAction = playerMixer.clipAction(gltf.animations[9]);
+    playerIdleAction = playerMixer.clipAction(gltf.animations[14]);
+    playerWalkAction = playerMixer.clipAction(gltf.animations[20]);
+    playerFlyStartAction = playerMixer.clipAction(gltf.animations[11]);
+    playerFlyAction = playerMixer.clipAction(gltf.animations[9]);
+    playerFlyEndAction = playerMixer.clipAction(gltf.animations[10]);
+
+    playerMixer.addEventListener('finished', (event) => {
+        if (event.action === playerFlyStartAction && animPhase === 'takeoff') {
+            animPhase = 'flying';
+            setAction(playerFlyAction);
+        }
+        if (event.action === playerFlyEndAction && animPhase === 'landing') {
+            animPhase = 'ground';
+        }
+    });
+
     pickupAction = playerMixer.clipAction(gltf.animations[3]);
     playerMixer.addEventListener('finished', finishPickupAnimation);
 
@@ -563,6 +581,40 @@ window.addEventListener(
         }
     }
 );
+window.addEventListener(
+    'keydown',
+    (e) => {
+        if (e.key !== ' ' || e.repeat) {
+            return
+        }
+        e.preventDefault();
+
+        const now = performance.now();
+        if (now - lastSpaceTap < DOUBLE_TAP_MS) {
+            // double tap detected, switch to flying mode
+            mode = mode === 'flying' ? 'walking' : 'flying';
+            if (mode === 'flying') {
+                velocity.y = 2;       // small pop so he lifts off
+                startTakeoff();
+            }
+            else {
+                startFall();
+            }
+            lastSpaceTap = 0; // reset lastSpaceTap to avoid triple tap
+        } else {
+            if (mode === 'walking' && onGround) {
+                velocity.y = JUMP_SPEED;
+                startJump();
+            }
+            lastSpaceTap = now;
+        }
+    }
+);
+
+function toggleFlight() {
+    mode = mode === 'flying' ? 'walking' : 'flying';
+    if (mode === 'flying') velocity.y = 2;       // small pop so he lifts off
+}
 
 function checkInteraction() {
     if (!player || isPickingUp) {
@@ -761,6 +813,39 @@ function setAction(next) {
     playerCurrentAction = next;
 }
 
+// for playing an animation once
+function playOnce(action, speed = 1, fadeIn = 0.1) {
+    if (playerAction !== action) {
+        playerCurrentAction?.fadeOut(fadeIn);
+    }
+    action.reset();
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.timeScale = speed;
+    action.fadeIn(0.2).play();
+    playerCurrentAction = action;
+}
+
+// jump speeds with physics, rise time = JUMP_SPEED / GRAVITY
+function startJump() {
+    const t = JUMP_SPEED / GRAVITY;
+    animPhase = 'jumpUp';
+    playOnce(playerFlyStartAction, playerFlyStartAction.getClip().duration / t);
+}
+function startFall() {
+    const t = JUMP_SPEED / GRAVITY;
+    animPhase = 'jumpDown';
+    playOnce(playerFlyEndAction, playerFlyEndAction.getClip().duration / t);
+}
+function startTakeoff() {
+    animPhase = 'takeoff';
+    playOnce(playerFlyStartAction, 1, 0.15);
+}
+function startLanding() {
+    animPhase = 'landing';
+    playOnce(playerFlyEndAction);
+}
+
 // ----------------------------------------------------
 // Animation Loop
 // ----------------------------------------------------
@@ -783,84 +868,64 @@ function animate() {
     const dt = Math.min(delta, 0.1);
     walkers.forEach(walker => updateWalker(walker, dt));
 
-    // KING ANIMATION
-    // if (king) {
-    //     if (kingState === 'walk') {
-    //         king.position.z += kingDirection * kingSpeed * delta;
-            
-    //         kingBox.setFromObject(king);
-            
-    //         for (const obstacle of obstacles) {
-    //             obstacleBox.setFromObject(obstacle);
-    //             obstacleBox.expandByScalar(-5);
-
-    //             if (kingBox.intersectsBox(obstacleBox)) {
-    //                 kingDirection *= -1;
-    //                 king.rotation.y = kingDirection > 0 ? 0 : Math.PI;
-    //                 break;
-    //             }
-    //         }
-
-    //         const end = kingDirection > 0 && king.position.z >= kingMaxZ;
-    //         const start = kingDirection < 0 && king.position.z <= kingMinZ;
-
-    //         if (end || start) {
-    //             king.position.z = end ? kingMaxZ : kingMinZ;
-                
-    //             kingWalkAction.fadeOut(0.2);
-    //             kingWaveAction.reset().fadeIn(0.2).play();
-
-    //             kingState = "wave";
-    //             waveTimer = wavePause;
-    //         }
-    //     } else if (kingState === 'wave') {
-    //         waveTimer -= delta;
-
-    //         if (waveTimer <= 0) {
-    //             kingWaveAction.fadeOut(0.2);
-    //             kingWalkAction.reset().fadeIn(0.2).play();
-    //             kingDirection *= -1;
-    //             king.rotation.y = kingDirection > 0 ? 0 : Math.PI;
-    //             kingState = 'walk';
-    //         }
-    //     }
-    // }
-
     if (player && !isPickingUp) {
-        // let dx = 0;
-        // let dz = 0;
-
-
-        if (keys["ArrowLeft"])  player.rotation.y += 2.5 * delta;
-        if (keys["ArrowRight"]) player.rotation.y -= 2.5 * delta;
+        // turning
+        if (keys['ArrowLeft'])  player.rotation.y += 2.5 * delta;
+        if (keys['ArrowRight']) player.rotation.y -= 2.5 * delta;
 
         const forward = (keys['ArrowUp'] ? 1 : 0) - (keys['ArrowDown'] ? 1 : 0);
+        const targetX = Math.sin(player.rotation.y) * forward;
+        const targetZ = Math.cos(player.rotation.y) * forward;
 
-        // playerSpeed is now units PER SECOND
-        velocity.x = Math.sin(player.rotation.y) * playerSpeed * forward;
-        velocity.z = Math.cos(player.rotation.y) * playerSpeed * forward;
-
-        if (colGeo) { // don't start falling until the map exists
+        if (mode === 'walking') {  // walking
+            velocity.x = targetX * playerSpeed;
+            velocity.z = targetZ * playerSpeed;
             velocity.y -= GRAVITY * dt;
+        } else {    // flying
+            const climb = (keys[' '] ? 1 : 0) - (keys['Shift'] ? 1 : 0);
+            velocity.x = THREE.MathUtils.damp(velocity.x, targetX * FLY_SPEED, 4, dt);
+            velocity.z = THREE.MathUtils.damp(velocity.z, targetZ * FLY_SPEED, 4, dt);
+            velocity.y = THREE.MathUtils.damp(velocity.y, climb * CLIMB_SPEED, 6, dt);
+
+            if (onGround && climb < 0) {
+                mode = 'walking';   // hold Shift to land
+                startLanding();
+            }
+        }
+
+        if (colGeo) {                                       // wait for the map before moving
             player.position.addScaledVector(velocity, dt);
+            player.position.y = Math.min(player.position.y, MAX_ALTITUDE);
             collide(dt);
         }
 
+        // animation + sound
         const turning = keys['ArrowLeft'] || keys['ArrowRight'];
         const moving = forward !== 0 || !!turning;
 
-        if (moving) {
-            walkingSound.play();
+        // jump phase stuff
+        if (animPhase === 'jumpUp' && velocity.y <= 0) {
+            startFall();
         }
-        if (!moving) {
+        if ((animPhase === 'jumpUp' || animPhase === 'jumpDown') && onGround) {
+            animPhase = 'ground';
+        }
+
+        if (animPhase === 'ground') {
+            if (moving && onGround) {
+                if (!walkingSound.isPlaying) {
+                    walkingSound.play();
+                }
+            } else {
+                walkingSound.stop();
+            }
+            const pureTurn = forward === 0 && turning;
+            playerWalkAction.timeScale = (forward < 0 ? -1 : 1) * (pureTurn ? 0.5 : 1);
+            setAction(moving ? playerWalkAction : playerIdleAction);
+        } else {
             walkingSound.stop();
         }
-
-        const pureTurn = forward === 0 && turning;
-        playerWalkAction.timeScale = (forward < 0 ? -1 : 1) * (pureTurn ? 0.5 : 1);
-        setAction(moving ? playerWalkAction : playerIdleAction);
     }
-
     renderer.render(scene, camera);
 }
 
