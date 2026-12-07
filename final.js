@@ -194,10 +194,12 @@ let lastSpaceTap = 0;
 const JUMP_SPEED = 15;
 const DOUBLE_TAP_MS = 300;
 const FLY_SPEED = 50;
-const CLIMB_SPEED = 20;
+const CLIMB_SPEED = 25;
 const MAX_ALTITUDE = 1500;
 const JUMP_ANIM_STRETCH = 1.6;
-const FALL_TRUGGER = 15;
+const LEDGE_DELAY = 0.5;
+const LAND_SPEED = 1.5;
+let airTime = 0;
 let playerFlyAction;
 let playerFlyStartAction;
 let playerFlyEndAction;
@@ -236,7 +238,7 @@ new GLTFLoader().load('models/berk.glb', gltf => {
     console.log('collision tris', colGeo.attributes.position.count / 3);
 });
 
-const RADIUS = 1.5;     // how fat the player is
+const RADIUS = 2;     // how fat the player is
 const HEIGHT = 2.4;     // how tall
 const GRAVITY = 30;
 const FOOT_LIFT = 0.25;    // how far the capsule bottom floats above the feet
@@ -290,8 +292,8 @@ function collide(dt) {
 // PLAYER [toothless]
 modelLoader.load('models/night_fury.glb', (gltf) => {
     player = gltf.scene;
-    player.position.set(0, 15, 200);
-    player.scale.set(6, 6, 6);
+    player.position.set(0, 12, 200);
+    player.scale.set(5, 5, 5.5);
     player.rotation.y = Math.PI;
     scene.add(player);
 
@@ -304,16 +306,15 @@ modelLoader.load('models/night_fury.glb', (gltf) => {
     playerHoverAction = playerMixer.clipAction(gltf.animations[6]);
 
     playerMixer.addEventListener('finished', (event) => {
-        if (event.action === playerFlyStartAction && animPhase === 'takeoff') {
-            animPhase = 'flying';
-            setAction(playerFlyAction);
+        if (event.action === playerFlyStartAction) {
+            if (animPhase === 'takeoff') {
+                animPhase = 'flying';
+            } else if (animPhase === 'jumpUp') {
+                startFreeFall();
+            }
         }
         if (event.action === playerFlyEndAction && animPhase === 'landing') {
             animPhase = 'ground';
-        }
-        if (event.action === playerFlyAction && animPhase === 'jumpDown') {
-            animPhase = 'falling';
-            setAction(playerHoverAction);
         }
     });
 
@@ -607,8 +608,11 @@ window.addEventListener(
                 velocity.y = 2;       // small pop so he lifts off
                 startTakeoff();
             }
-            else {
+            else if (!onGround) {
                 startFreeFall();
+            }
+            else { 
+                animPhase = 'ground';
             }
             lastSpaceTap = 0; // reset lastSpaceTap to avoid triple tap
         } else {
@@ -843,11 +847,6 @@ function startJump() {
     animPhase = 'jumpUp';
     playOnce(playerFlyStartAction, playerFlyStartAction.getClip().duration / t);
 }
-function startFall() {
-    const t = JUMP_SPEED / GRAVITY * JUMP_ANIM_STRETCH;
-    animPhase = 'jumpDown';
-    playOnce(playerFlyEndAction, playerFlyEndAction.getClip().duration / t);
-}
 function startFreeFall() {
     animPhase = 'falling';
     playOnce(playerHoverAction);
@@ -856,9 +855,9 @@ function startTakeoff() {
     animPhase = 'takeoff';
     playOnce(playerFlyStartAction, 1, 0.15);
 }
-function startLanding() {
+function startLanding(speed = 1) {
     animPhase = 'landing';
-    playOnce(playerFlyEndAction);
+    playOnce(playerFlyEndAction, speed, 0.1);
 }
 
 // ----------------------------------------------------
@@ -918,18 +917,25 @@ function animate() {
         const turning = keys['ArrowLeft'] || keys['ArrowRight'];
         const moving = forward !== 0 || !!turning;
 
-        // jump phase stuff
-        if (animPhase === 'jumpUp' && velocity.y <= 0) {
-            startFall();
-        }
-        if ((animPhase === 'jumpUp' || animPhase === 'jumpDown' || animPhase === 'falling') && onGround) {
-            animPhase = 'ground';
-        }
+        airTime = onGround ? 0 : airTime + dt;
 
-        // walked or knocked off a ledge
-        if (animPhase === 'ground' && mode === 'walking' && !onGround && velocity.y < -FALL_TRUGGER) {
+        // jump phase stuff
+        // hand off to free fall if the jump is over, or to ground if landed
+        if (animPhase === 'jumpUp' && velocity.y <= 0) {
             startFreeFall();
         }
+        // touched down after any free fall, landing clip
+        if (animPhase === 'falling' && onGround) {
+            startLanding(LAND_SPEED);
+        }
+
+        // walked off a ledge
+        if (animPhase === 'ground' && mode === 'walking' && airTime > LEDGE_DELAY) {
+            startFreeFall();
+        }
+
+        // movement cuts landing short once halfway
+
 
         if (animPhase === 'ground') {
             if (moving && onGround) {
