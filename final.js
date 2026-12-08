@@ -457,6 +457,20 @@ modelLoader.load('models/astrid.glb', (gltf) => {
     action.play();
     mixers.push(mixer);
 })
+// FRIENDLY DRAGONS
+modelLoader.load('models/hookfang.glb', (gltf) => {
+    const hookfang = gltf.scene;
+    hookfang.position.set(-12, 17, 210);
+    hookfang.scale.setScalar(7);
+    hookfang.rotation.y = 2;
+    scene.add(hookfang);
+    addCollider(hookfang, 3, 4);
+
+    const mixer = new THREE.AnimationMixer(hookfang);
+    const action = mixer.clipAction(gltf.animations[19]);
+    action.play();
+    mixers.push(mixer);
+})
 
 // ---------------------------
 // ENEMY DRAGONS
