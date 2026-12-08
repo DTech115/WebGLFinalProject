@@ -241,6 +241,7 @@ let playerFlyEndAction;
 let playerHoverAction;
 let playerTurnLeftAction;
 let playerTurnRightAction;
+let playerHurtAction;
 let animPhase = 'ground';  // 'ground', 'jumpUp', 'takeoff', 'flying', 'landing'
 const SHOW_HITBOXES = true; 
 
@@ -402,6 +403,7 @@ modelLoader.load('models/night_fury.glb', (gltf) => {
     playerHoverAction = playerMixer.clipAction(gltf.animations[6]);
     playerTurnLeftAction = playerMixer.clipAction(gltf.animations[18]);
     playerTurnRightAction = playerMixer.clipAction(gltf.animations[19]);
+    playerHurtAction = playerMixer.clipAction(gltf.animations[5]);
 
     playerMixer.addEventListener('finished', (event) => {
         if (event.action === playerFlyStartAction) {
@@ -413,6 +415,11 @@ modelLoader.load('models/night_fury.glb', (gltf) => {
         }
         if (event.action === playerFlyEndAction && animPhase === 'landing') {
             animPhase = 'ground';
+        }
+        if (event.action === playerHurtAction && animPhase === 'hurt') {
+            if (mode === 'flying') animPhase = 'flying';
+            else if (onGround) animPhase = 'ground';
+            else startFreeFall();
         }
     });
 
@@ -449,7 +456,7 @@ const DRAGON_TYPES = [
         scale: 20,
         yaw: -0.5,
         hitbox: [10, 10],
-        anims: { fly: 6, chase: 6, attack: 3, hurt: 8 },
+        anims: { fly: 6, chase: 6, attack: 3, hurt: 5 },
         homes: [[0, 100, 200]]
     },
     {
@@ -504,7 +511,7 @@ function spawnEnemy(gltf, type, home) {
     for (const key in type.anims) {
         actions[key] = mixer.clipAction(gltf.animations[type.anims[key]]);
     }
-    const e = { body, home, actions, current: null, target: home.clone(), timer: 0, attackT: -1, cooldown: 0, hasHit: false, hp: 2, hurtT: 0, collider: addCollider(body, ...type.hitbox) };   // radius, height, length
+    const e = { body, home, actions, current: null, target: home.clone(), timer: 0, attackT: -1, cooldown: 0, hasHit: false, hp: 2, hurtT: 0, collider: addCollider(body, ...type.hitbox) };
     playEnemy(e, 'fly');
     enemies.push(e);
 }
@@ -554,20 +561,25 @@ function updateEnemy(e, dt) {
     }
 
     let speed = 0;
+
     if (e.attackT >= 0) {
         const length = e.actions.attack.getClip().duration;
         e.attackT += dt;
         if (!e.hasHit && e.attackT >= length / 2) {
             e.hasHit = true;
-            if (gap < ATTACK_REACH + 1) console.log('hit!', ++playerHits);
+            if (gap < ATTACK_REACH + 1) {
+                hurtPlayer();
+            }
         }
         if (e.attackT >= length) { e.attackT = -1; e.cooldown = 2; }
         toTarget.copy(prey).sub(pos);
+
     } else if (hunting) {
         playEnemy(e, 'chase');
         toTarget.copy(prey).sub(pos);
         toTarget.y -= e.collider.height / 2;
         speed = gap > ATTACK_REACH * 0.5 ? 12 : 0;      // slow, menacing approach
+    
     } else {
         playEnemy(e, 'fly');
         e.timer -= dt;
@@ -605,6 +617,14 @@ function damageEnemy(e) {
         e.dying = true;
         colliders.splice(colliders.indexOf(e.collider), 1);
     }
+}
+// HURT YOU
+function hurtPlayer() {
+    playerHits++;
+    console.log('hit!', playerHits);
+    animPhase = 'hurt';
+    walkingSound.stop();
+    playOnce(playerHurtAction, 0.5);
 }
 
 // test key until fire blasts
