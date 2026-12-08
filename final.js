@@ -1,7 +1,6 @@
 // TO ADD:
 // - sfx
 // - friendly dragosn chilling
-// - move enemies
 
 // EXTRA GAMEPLAY PLAN:
 // - toothless [player] must find the light fury
@@ -488,6 +487,16 @@ const DRAGON_TYPES = [
         hitbox: [5, 5],
         anims: { fly: 9, chase: 12, attack: 0, hurt: 8 },
         homes: [[-200, 50, 50]],
+        recenter: true,
+        offsetY: -10
+    },
+    {
+    file: 'models/change_wing.glb',
+        scale: 8,
+        yaw: -0.5,
+        hitbox: [5, 5],
+        anims: { fly: 9, chase: 12, attack: 0, hurt: 8 },
+        homes: [[0, 450, 1500]],
         recenter: true,
         offsetY: -10
     }
