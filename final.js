@@ -205,7 +205,6 @@ audioLoader.load("audio/Forbidden_Friendship.mp3", function(buffer) {
 // VARIABLES
 const modelLoader = new GLTFLoader();
 const clock = new THREE.Clock();
-const walkers = [];
 const mixers = [];
 const keys = {};
 const obstacleBoxes = obstacles.map(m => new THREE.Box3().setFromObject(m));
@@ -361,7 +360,7 @@ function collideNPCs() {
         const o = object.position;
 
         // closest height on NPC's capsule to toothless
-        const y = THREE.MathUtils.clamp(myY, o.y, + radius, o.y + Math.max(radius, height, - radius));
+        const y = THREE.MathUtils.clamp(myY, o.y + radius, o.y + Math.max(radius, height, - radius));
         const dy = myY - y;
         const minDist = RADIUS + radius;
         if (Math.abs(dy) >= minDist) {
@@ -439,278 +438,133 @@ modelLoader.load('models/astrid.glb', (gltf) => {
     action.play();
     mixers.push(mixer);
 })
-// SCREAMING DEATH
-modelLoader.load('models/screaming_death.glb', (gltf) => {
-    const screaming_death = gltf.scene;
-    screaming_death.position.set(0, 50, 200);
-    screaming_death.scale.set(20, 20, 20);
-    scene.add(screaming_death);
-    addCollider(screaming_death, 10, 10);
 
-    const mixer = new THREE.AnimationMixer(screaming_death);
-    const action = mixer.clipAction(gltf.animations[6]);
-    action.play();
+// ---------------------------
+// ENEMY DRAGONS
+// ---------------------------
+
+const DRAGON_TYPES = [
+    {
+        file: 'models/screaming_death.glb',
+        scale: 20,
+        yaw: 0,
+        hitbox: [10, 10],
+        anims: { fly: 6, chase: 6, attack: 3 },
+        homes: [[0, 100, 200]]
+    },
+    {
+        file: 'models/boneknapper.glb',
+        scale: 10,
+        yaw: 0,
+        hitbox: [5, 5],
+        anims: { fly: 4, chase: 5, attack: 0 },
+        homes: [[0, 50, 150]]
+    }
+]
+
+// enemy model loader
+DRAGON_TYPES.forEach(type => {
+    modelLoader.load(type.file, gltf => {
+        type.homes.forEach(h => spawnEnemy(gltf, type, new THREE.Vector3(...h)));
+    });
+});
+
+const WANDER_RADIUS = 60, ATTACK_REACH = 2;
+const enemies = [];
+let playerHits = 0;
+
+function spawnEnemy(gltf, type, home) {
+    const model = SkeletonUtils.clone(gltf.scene);
+    model.scale.setScalar(type.scale);
+    model.rotation.y = type.yaw;
+
+    const body = new THREE.Group();
+    body.add(model);
+    body.position.copy(home);
+    scene.add(body);
+
+    const mixer = new THREE.AnimationMixer(model);
     mixers.push(mixer);
-})
 
-
-// MODELS OMMITTED
-// // Market Stand
-// modelLoader.load('models/marketStand.glb', (gltf) => {
-//     const marketStand = gltf.scene;
-//     marketStand.position.set(-5, 0, 3);
-//     marketStand.scale.set(6, 6, 6);
-//     scene.add(marketStand);
-//     // obstacles.push(marketStand);
-// });
-
-// // Idle Knights
-// modelLoader.load('models/knight.glb', (gltf) => {
-//     const knightPositions = [[3, -10], [-3, -10]];
-
-//     knightPositions.forEach(([x, z]) => {
-//         const knight = SkeletonUtils.clone(gltf.scene);
-//         knight.position.set(x, 0, z);
-//         knight.scale.set(0.3, 0.3, 0.3);
-//         scene.add(knight);
-//         // obstacles.push(knight);
-
-//         const mixer = new THREE.AnimationMixer(knight);
-//         const action = mixer.clipAction(gltf.animations[0]);
-//         action.play();
-//         mixers.push(mixer);
-//     });
-// });
-
-// // King walking
-// modelLoader.load('models/king.glb', (gltf) => {
-//     king = gltf.scene;
-//     king.position.set(0, 0, kingMinZ);
-//     king.rotation.y = kingDirection > 0 ? 0 : Math.PI;
-//     king.scale.set(2.2, 2.2, 2.2);
-//     scene.add(king);
-
-
-//     const mixer = new THREE.AnimationMixer(king);
-
-//     kingWalkAction = mixer.clipAction(gltf.animations[22]);
-//     const waveClip = gltf.animations[23];
-//     kingWaveAction = mixer.clipAction(waveClip);
-//     kingWalkAction.play();
-//     mixers.push(mixer);
-// });
-
-// // witch stand
-// modelLoader.load('models/witch.glb', (gltf) => {
-//     const witch = gltf.scene;
-//     witch.position.set(-8.5, 0, 3);
-//     witch.rotation.y = Math.PI / 2;
-//     witch.scale.set(2.2, 2.2, 2.2);
-//     scene.add(witch);
-
-//     const mixer = new THREE.AnimationMixer(witch);
-//     const action = mixer.clipAction(gltf.animations[23]);
-//     action.play();
-//     mixers.push(mixer);
-// });
-
-// // witch walker
-// modelLoader.load('models/witch.glb', (gltf) => {
-//     const spawns = [[-8.5, 0, 5], [-8.5, 0, 2]];
-
-//     spawns.forEach(([x, z]) => {
-//         const witch = SkeletonUtils.clone(gltf.scene);
-//         witch.position.set(x, 0, z);
-//         witch.rotation.y = Math.random() * Math.PI * 2;
-//         witch.scale.set(2.2, 2.2, 2.2);
-//         scene.add(witch);
-
-//         const mixer = new THREE.AnimationMixer(witch);
-//         const action = mixer.clipAction(gltf.animations[22]);
-//         action.time = Math.random() * action.getClip().duration;
-//         action.play();
-//         mixers.push(mixer);
-
-//         addWalker(witch, 3, 1.2)   // model, speed, hitbox size
-//     })
-// });
-
-// // SHREK
-// modelLoader.load('models/shrekToothlessDance.glb', (gltf) => {
-//     const shrek = gltf.scene;
-//     shrek.position.set(0, 7, -12);
-//     shrek.scale.set(2, 2, 2);
-//     scene.add(shrek);
-
-//     // attach the song to him!
-//     shrek.add(shrekMusic);
-
-//     const mixer = new THREE.AnimationMixer(shrek);
-//     const action = mixer.clipAction(gltf.animations[0]);
-//     action.play();
-//     mixers.push(mixer);
-// });
-
-// // adventurers walking
-// modelLoader.load('models/adventurer.glb', (gltf) => {
-//     const spawns = [[3, 0], [-2, 8], [9, -5], [-18, 10], [28, 23], [0, 0]];
-
-//     spawns.forEach(([x, z]) => {
-//         const adventurer = SkeletonUtils.clone(gltf.scene);
-//         adventurer.position.set(x, 0, z);
-//         adventurer.rotation.y = Math.random() * Math.PI * 2;
-//         adventurer.scale.set(2.2, 2.2, 2.2);
-//         scene.add(adventurer);
-
-//         const mixer = new THREE.AnimationMixer(adventurer);
-//         const action = mixer.clipAction(gltf.animations[22]);
-//         action.time = Math.random() * action.getClip().duration;
-//         action.play();
-//         mixers.push(mixer);
-
-//         addWalker(adventurer, 3, 1.2)   // model, speed, hitbox size
-//     })
-// });
-
-// // chickens!!!
-// modelLoader.load('models/chicken.glb', (gltf) => {
-//     const spawns = [[3, 2], [-1, 3], [5, -5], [-1, 4]];
-
-//     spawns.forEach(([x, z]) => {
-//         const chicken = new THREE.Group();
-//         chicken.position.set(x, 1, z);
-//         chicken.rotation.y = Math.random() * Math.PI * 2;
-
-//         const chickenModel = SkeletonUtils.clone(gltf.scene);
-//         chickenModel.rotation.y = Math.PI / 2;
-//         chickenModel.scale.set(0.5, 0.5, 0.5);
-//         chicken.add(chickenModel);
-//         scene.add(chicken);
-
-//         addWalker(chicken, 3, 1.2)   // model, speed, hitbox size
-//     })
-// });
-
-
-// // waffleS
-// modelLoader.load('models/waffle.glb', (gltf) => {
-//     const spawns = [[15.5, 0.8, 0, (-Math.PI / 3)], [6, 1.1, 1.5, Math.PI / 2], [-23.5, 0.8, -26, Math.PI / 5]];
-
-//     spawns.forEach(([x, y, z, r]) => {
-//         const waffle = SkeletonUtils.clone(gltf.scene);
-//         waffle.position.set(x, y, z);
-//         waffle.rotation.z = r;
-//         scene.add(waffle);
-//         waffles.push(waffle)
-//     })
-// });
-
-
-// // stable
-// modelLoader.load('models/stable.glb', (gltf) => {
-//     const stable = gltf.scene;
-//     stable.position.set(18, 0, 28);
-//     stable.rotation.y = -Math.PI / 2;
-//     stable.scale.set(3, 3, 3);
-//     scene.add(stable);
-//     // obstacles.push(stable);
-// });
-
-// // inn
-// modelLoader.load('models/inn.glb', (gltf) => {
-//     const inn = gltf.scene;
-//     inn.position.set(-17, 0, 26);
-//     inn.rotation.y = -Math.PI / 2;
-//     inn.scale.set(5, 5, 5);
-//     scene.add(inn);
-//     // obstacles.push(inn);
-// });
-
-// // market stalls
-// modelLoader.load('models/marketstalls.glb', (gltf) => {
-//     const stalls = gltf.scene;
-//     stalls.position.set(-13, 0, -30);
-//     stalls.scale.set(10, 10, 10);
-//     scene.add(stalls);
-// });
-// modelLoader.load('models/marketstalls.glb', (gltf) => {
-//     const stalls = gltf.scene;
-//     stalls.position.set(15, 0, -30);
-//     stalls.rotation.y = -Math.PI / 2;
-//     stalls.scale.set(10, 10, 10);
-//     scene.add(stalls);
-// });
-
-// // horses for stable
-// function spawnStableHorses(file, positions) {
-//     modelLoader.load(file, (gltf) => {
-//         const idleIDs = [10, 11, 12];
-
-//         positions.forEach(([x, z]) => {
-//             const horse = SkeletonUtils.clone(gltf.scene);
-//             horse.position.set(x, 0, z);
-//             horse.rotation.y = Math.random() < 0.5 ? 0 : Math.PI;
-//             scene.add(horse);
-//             // obstacles.push(horse);
-
-//             const mixer = new THREE.AnimationMixer(horse);
-//             const pick = idleIDs[Math.floor(Math.random() * idleIDs.length)];
-//             const action = mixer.clipAction(gltf.animations[pick]);
-//             action.time = Math.random() * action.getClip().duration;
-//             action.play();
-//             mixers.push(mixer);
-//         });
-//     });
-// }
-
-// spawnStableHorses('models/horse.glb', [[23, 28], [5, 28]]);
-// spawnStableHorses('models/whiteHorse.glb', [[31, 28], [13, 28]]);
-
-//function for walking peoples, add once per model after loading
-function addWalker(model, speed = 1.5, size = 1) {
-    walkers.push({
-        model, speed,
-        box: new THREE.Box3(),
-        size: new THREE.Vector3(size, 2, size),
-        wanderTimer: 1 + Math.random() * 3
-    })
+    const actions = {};
+    for (const key in type.anims) {
+        actions[key] = mixer.clipAction(gltf.animations[type.anims[key]]);
+    }
+    const e = { body, home, actions, current: null, target: home.clone(), timer: 0, attackT: -1, cooldown: 0, hasHit: false, collider: addCollider(body, ...type.hitbox) };   // radius, height, length
+    playEnemy(e, 'fly');
+    enemies.push(e);
 }
 
-const nextPos = new THREE.Vector3();
-const center = new THREE.Vector3();
-const mapLimit = 40;
+function playEnemy(e, name, once = false) {
+    const next = e.actions[name];
+    if (e.current !== next) e.current?.fadeOut(0.2);
+    else if (!once && next.loop === THREE.LoopRepeat) return;
+    next.reset().setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+    next.clampWhenFinished = once;
+    next.fadeIn(0.2).play();
+    e.current = next;
+}
 
-// updates for walking direction/angle/hitbox
-function updateWalker(walker, dt) {
+const toTarget = new THREE.Vector3();
+const prey = new THREE.Vector3();
 
-    // nudge heading every few seconds
-    walker.wanderTimer -= dt;
-    if (walker.wanderTimer <= 0) {
-        walker.model.rotation.y += (Math.random() - 0.5) * 1.2;
-        walker.wanderTimer = 2 + Math.random() * 4;
-    }
-
-    // where would I be next frame?
-    const angle = walker.model.rotation.y;
-    nextPos.set(
-        walker.model.position.x + Math.sin(angle) * walker.speed * dt,
-        walker.model.position.y,
-        walker.model.position.z + Math.cos(angle) * walker.speed * dt
+function updateEnemy(e, dt) {
+    const pos = e.body.position;
+    prey.copy(player.position).y += RADIUS + FOOT_LIFT;
+    const capsuleHalfSegment = Math.max(0, e.collider.height - e.collider.radius * 2) / 2;
+    const closestY = THREE.MathUtils.clamp(
+        prey.y,
+        pos.y - capsuleHalfSegment,
+        pos.y + capsuleHalfSegment
     );
+    const gap = Math.hypot(prey.x - pos.x, prey.y - closestY, prey.z - pos.z)
+                - e.collider.radius - RADIUS;
+    const hunting = player.position.distanceTo(e.home) < WANDER_RADIUS;
+    e.cooldown -= dt;
 
-    //hitbox around there
-    center.copy(nextPos).setY(nextPos.y + 1);
-    walker.box.setFromCenterAndSize(center, walker.size);
-
-    //if blocked or map limit, turn around
-    const outOfBounds = Math.abs(nextPos.x) > mapLimit || Math.abs(nextPos.z) > mapLimit;
-
-    if (outOfBounds || obstacleBoxes.some(b => walker.box.intersectsBox(b))) {
-        walker.model.rotation.y += Math.PI + (Math.random() - 0.5) * 0.8;
-    } else {
-        walker.model.position.copy(nextPos);
+    if (e.attackT < 0 && hunting && gap < ATTACK_REACH && e.cooldown <= 0) {
+        e.attackT = 0;
+        e.hasHit = false;
+        playEnemy(e, 'attack', true);
     }
+
+    let speed = 0;
+    if (e.attackT >= 0) {
+        const length = e.actions.attack.getClip().duration;
+        e.attackT += dt;
+        if (!e.hasHit && e.attackT >= length / 2) {
+            e.hasHit = true;
+            if (gap < ATTACK_REACH + 1) console.log('hit!', ++playerHits);
+        }
+        if (e.attackT >= length) { e.attackT = -1; e.cooldown = 2; }
+        toTarget.copy(prey).sub(pos);
+    } else if (hunting) {
+        playEnemy(e, 'chase');
+        toTarget.copy(prey).sub(pos);
+        toTarget.y -= e.collider.height / 2;
+        speed = gap > ATTACK_REACH * 0.5 ? 12 : 0;      // slow, menacing approach
+    } else {
+        playEnemy(e, 'fly');
+        e.timer -= dt;
+        if (e.timer <= 0 || pos.distanceTo(e.target) < 8) {
+            e.target.randomDirection().multiplyScalar(Math.random() * WANDER_RADIUS);
+            e.target.y *= 0.2;                            // keep it mostly level
+            e.target.add(e.home);
+            e.timer = 6;
+        }
+        toTarget.copy(e.target).sub(pos);
+        speed = 15;
+    }
+
+    // turn smoothly, then fly
+    const diff = Math.atan2(toTarget.x, toTarget.z) - e.body.rotation.y;
+    e.body.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-3 * dt));
+    pos.x += Math.sin(e.body.rotation.y) * speed * dt;
+    pos.z += Math.cos(e.body.rotation.y) * speed * dt;
+    if (speed) pos.y += THREE.MathUtils.clamp(toTarget.y, -speed * dt, speed * dt);
 }
+
+
 
 window.addEventListener(
     "keydown",
@@ -752,11 +606,6 @@ window.addEventListener(
         }
     }
 );
-
-function toggleFlight() {
-    mode = mode === 'flying' ? 'walking' : 'flying';
-    if (mode === 'flying') velocity.y = 2;       // small pop so he lifts off
-}
 
 function checkInteraction() {
     if (!player || isPickingUp) {
@@ -1049,7 +898,7 @@ let introLanding = false;
 
 // black curtain!
 const fade = document.createElement('div');
-fade.style.cssText = 'position:fixed; inset:0; background:black; z-index:10; pointer-events:none; transition:opacity 2s;';
+// fade.style.cssText = 'position:fixed; inset:0; background:black; z-index:10; pointer-events:none; transition:opacity 2s;';
 document.body.appendChild(fade);
 let started = false;
 fade.style.pointerEvents = 'auto';
@@ -1063,7 +912,7 @@ document.body.appendChild(playButton);
 playButton.onclick = () => {
     listener.context.resume();
     started = true;
-    intro = true;
+    // intro = true;
     playButton.remove();
     fade.style.pointerEvents = 'none';
     music.play();
@@ -1121,7 +970,10 @@ function animate() {
     updatePickupProgress();
 
     const dt = Math.min(delta, 0.1);
-    walkers.forEach(walker => updateWalker(walker, dt));
+
+    if (player && !intro) {
+        enemies.forEach(e => updateEnemy(e, dt));
+    }
 
     const oceanLevel = -50;
 
