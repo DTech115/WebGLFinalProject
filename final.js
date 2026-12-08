@@ -1,9 +1,7 @@
 // TO ADD:
-// - fix camera collisions
 // - sfx
 // - fire shot
 // - better lighting
-// - gameplay
 // GAMEPLAY PLAN:
 // - toothless [player] must find the light fury
 // - astrid, who spawns at the beginning of the game, will offer help to find the light fury
@@ -194,7 +192,6 @@ audioLoader.load("audio/ocean.mp3", function(buffer) {
     oceanSound.setBuffer(buffer);
     oceanSound.setLoop(true);
     oceanSound.setVolume(0.8);
-    oceanSound.play();
 })
 // music
 const music = new THREE.Audio(listener);
@@ -202,7 +199,6 @@ audioLoader.load("audio/Forbidden_Friendship.mp3", function(buffer) {
     music.setBuffer(buffer);
     music.setLoop(true);
     music.setVolume(0.3);
-    music.play();
 })
 
 
@@ -443,7 +439,20 @@ modelLoader.load('models/astrid.glb', (gltf) => {
     action.play();
     mixers.push(mixer);
 })
-//
+// SCREAMING DEATH
+modelLoader.load('models/screaming_death.glb', (gltf) => {
+    const screaming_death = gltf.scene;
+    screaming_death.position.set(0, 50, 200);
+    screaming_death.scale.set(20, 20, 20);
+    scene.add(screaming_death);
+    addCollider(screaming_death, 10, 10);
+
+    const mixer = new THREE.AnimationMixer(screaming_death);
+    const action = mixer.clipAction(gltf.animations[6]);
+    action.play();
+    mixers.push(mixer);
+})
+
 
 // MODELS OMMITTED
 // // Market Stand
@@ -1029,12 +1038,13 @@ function updateBank(dt) {
     player.rotation.z = THREE.MathUtils.damp(player.rotation.z, target, TILT_SMOOTH, dt);
 }
 
+// INTRO STUFF + CLICK TO PLAY
 // intro camera
 const SPAWN = new THREE.Vector3(0, 13, 200);
 const INTRO_START = new THREE.Vector3(0, 55, 260);
 const INTRO_TIME = 3.5;
 
-let intro = true;
+let intro = false;
 let introT = 0;
 let introLanding = false;
 
@@ -1042,6 +1052,22 @@ let introLanding = false;
 const fade = document.createElement('div');
 fade.style.cssText = 'position:fixed; inset:0; background:black; z-index:10; pointer-events:none; transition:opacity 2s;';
 document.body.appendChild(fade);
+let started = false;
+fade.style.pointerEvents = 'auto';
+
+const playButton = document.createElement('button');
+playButton.textContent = 'Play!';
+playButton.style.cssText = 'position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:11; font-size:2rem; padding:12px 48px; cursor:pointer;';
+document.body.appendChild(playButton);
+playButton.onclick = () => {
+    listener.context.resume();
+    started = true;
+    intro = true;
+    playButton.remove();
+    fade.style.pointerEvents = 'none';
+    music.play();
+    oceanSound.play();
+}
 
 function updateIntro(dt) {
     if (!player || !colGeo) { // black until loading
