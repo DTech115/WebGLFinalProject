@@ -548,6 +548,9 @@ function updateEnemy(e, dt) {
             if (e.hurtT <= 0) {
                 scene.remove(e.body);
                 enemies.splice(enemies.indexOf(e), 1);
+
+                score ++;
+                setScore(score);
             }
         }
         return;
@@ -746,6 +749,7 @@ function hurtPlayer() {
         return defeatPlayer();
     }
     
+    setHP((health - playerHits));
     animPhase = 'hurt';
     walkingSound.stop();
     playOnce(playerHurtAction, 0.5);
@@ -799,9 +803,11 @@ window.addEventListener(
 function setScore(score) {
     document.getElementById("score").innerHTML = score;
 }
-
 function setMessage(text) {
     document.getElementById("message").innerHTML = text;
+}
+function setHP(hp) {
+    document.getElementById("hp").innerHTML = hp;
 }
 
 
@@ -1002,6 +1008,9 @@ playButton.onclick = () => {
     // intro = true;
     playButton.remove();
     fade.style.pointerEvents = 'none';
+    setMessage('Dragons defeated:');
+    setScore(score)
+    setHP(health);
     music.play();
     oceanSound.play();
 }
