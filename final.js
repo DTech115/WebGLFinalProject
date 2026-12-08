@@ -1,8 +1,9 @@
 // TO ADD:
 // - sfx
-// - fire shot
-// - better lighting
-// GAMEPLAY PLAN:
+// - friendly dragosn chilling
+// - move enemies
+
+// EXTRA GAMEPLAY PLAN:
 // - toothless [player] must find the light fury
 // - astrid, who spawns at the beginning of the game, will offer help to find the light fury
 //      if the player finds all the friendly dragons in berk
@@ -468,7 +469,7 @@ const DRAGON_TYPES = [
         yaw: -0.5,
         hitbox: [10, 10],
         anims: { fly: 6, chase: 6, attack: 3, hurt: 5 },
-        homes: [[0, 100, 200]]
+        homes: [[0, 300, 300]]
     },
     {
         file: 'models/boneknapper.glb',
@@ -476,7 +477,17 @@ const DRAGON_TYPES = [
         yaw: -1.5,
         hitbox: [5, 5],
         anims: { fly: 4, chase: 5, attack: 0, hurt: 6 },
-        homes: [[0, 50, 150]],
+        homes: [[200, 50, 100]],
+        recenter: true,
+        offsetY: -10
+    },
+    {
+    file: 'models/death_song.glb',
+        scale: 100,
+        yaw: -1.5,
+        hitbox: [5, 5],
+        anims: { fly: 9, chase: 12, attack: 0, hurt: 8 },
+        homes: [[-200, 50, 50]],
         recenter: true,
         offsetY: -10
     }
@@ -489,7 +500,10 @@ DRAGON_TYPES.forEach(type => {
     });
 });
 
-const WANDER_RADIUS = 60, ATTACK_REACH = 2;
+const WANDER_RADIUS = 200
+const ATTACK_REACH = 10;
+const ATTACK_COOLDOWN = 0.8;
+const ATTACK_SPEED = 1.5;
 const enemies = [];
 let playerHits = 0;
 
@@ -578,7 +592,7 @@ function updateEnemy(e, dt) {
     let speed = 0;
 
     if (e.attackT >= 0) {
-        const length = e.actions.attack.getClip().duration;
+        const length = e.actions.attack.getClip().duration / ATTACK_SPEED;
         e.attackT += dt;
         if (!e.hasHit && e.attackT >= length / 2) {
             e.hasHit = true;
@@ -586,14 +600,14 @@ function updateEnemy(e, dt) {
                 hurtPlayer();
             }
         }
-        if (e.attackT >= length) { e.attackT = -1; e.cooldown = 2; }
+        if (e.attackT >= length) { e.attackT = -1; e.cooldown = ATTACK_COOLDOWN; }
         toTarget.copy(prey).sub(pos);
 
     } else if (hunting) {
         playEnemy(e, 'chase');
         toTarget.copy(prey).sub(pos);
         toTarget.y -= e.collider.height / 2;
-        speed = gap > ATTACK_REACH * 0.5 ? 12 : 0;      // slow, menacing approach
+        speed = gap > ATTACK_REACH * 0.5 ? 50 : 0;      // slow, menacing approach
     
     } else {
         playEnemy(e, 'fly');
