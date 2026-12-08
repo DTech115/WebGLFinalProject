@@ -251,8 +251,21 @@ new GLTFLoader().load('models/berk.glb', gltf => {
     berk.updateMatrixWorld(true);
 
     berk.traverse(o => {
-        if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
-    });
+    if (!o.isMesh) return;
+    if (o.material.isMeshBasicMaterial) { // unlit, so lights do nothing to it
+        o.material = new THREE.MeshStandardMaterial({
+            map: o.material.map,
+            color: o.material.color,
+            vertexColors: o.material.vertexColors,
+            transparent: o.material.transparent,
+            alphaTest: o.material.alphaTest,
+            side: o.material.side
+        });
+    }
+    if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+    o.castShadow = true;
+    o.receiveShadow = true;
+});
 
     // tells how big the map is for placement
     const size = new THREE.Box3().setFromObject(berk);
