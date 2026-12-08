@@ -171,21 +171,25 @@ camera.add(listener);
 
 const audioLoader = new THREE.AudioLoader();
 
-// victory chime on waffle eaten
-const interactSound = new THREE.Audio(listener);
-audioLoader.load(
-    "audio/victory.mp3",
-    function(buffer) {
-        interactSound.setBuffer(buffer);
-        interactSound.setVolume(0.5);
-    }
-);
 // looped walking sounds for toothless
 const walkingSound = new THREE.Audio(listener);
 audioLoader.load("audio/walking.mp3", function(buffer) {
     walkingSound.setBuffer(buffer);
     walkingSound.setLoop(true);
     walkingSound.setVolume(0.8);
+});
+// looped flying sounds
+const flyingSound = new THREE.Audio(listener);
+audioLoader.load("audio/flying.mp3", function(buffer) {
+    flyingSound.setBuffer(buffer);
+    flyingSound.setLoop(true);
+    flyingSound.setVolume(0.8);
+});
+// shoot sound
+const shootSound = new THREE.Audio(listener);
+audioLoader.load("audio/blast.mp3", function(buffer) {
+    shootSound.setBuffer(buffer);
+    shootSound.setVolume(0.2);
 });
 // ocean ambiance
 const oceanSound = new THREE.Audio(listener);
@@ -474,14 +478,14 @@ modelLoader.load('models/hookfang.glb', (gltf) => {
 });
 // stormfly
 modelLoader.load('models/cloud_jumper.glb', (gltf) => {
-    const deadly_nadder = gltf.scene;
-    deadly_nadder.position.set(-25, 20, 220);
-    deadly_nadder.scale.setScalar(7);
-    deadly_nadder.rotation.y = 2;
-    scene.add(deadly_nadder);
-    addCollider(deadly_nadder, 3, 4);
+    const cloud_jumper = gltf.scene;
+    cloud_jumper.position.set(-25, 20, 220);
+    cloud_jumper.scale.setScalar(7);
+    cloud_jumper.rotation.y = 2;
+    scene.add(cloud_jumper);
+    addCollider(cloud_jumper, 3, 4);
 
-    const mixer = new THREE.AnimationMixer(deadly_nadder);
+    const mixer = new THREE.AnimationMixer(cloud_jumper);
     const action = mixer.clipAction(gltf.animations[17]);
     action.play();
     mixers.push(mixer);
@@ -703,6 +707,7 @@ function shoot() {
     animPhase = 'fire';
     walkingSound.stop();
     playOnce(playerFireAction, 2);
+    shootSound.play();
 
     const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(player.quaternion);
     const start = player.position.clone().addScaledVector(dir, 6);
@@ -805,6 +810,7 @@ function hurtPlayer() {
     setHP((health - playerHits));
     animPhase = 'hurt';
     walkingSound.stop();
+    flyingSound.stop();
     playOnce(playerHurtAction, 0.5);
 }
 
@@ -1222,6 +1228,7 @@ function animate() {
             walkingSound.stop();
 
             if (animPhase === 'flying') {
+                flyingSound.play();
                 // flapping while cruising, hovering while still
                 if (animPhase === 'flying') {
                     playerHoverAction.setLoop(THREE.LoopRepeat, Infinity);
