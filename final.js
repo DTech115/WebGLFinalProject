@@ -526,9 +526,10 @@ function updateEnemy(e, dt) {
     if (e.hurtT > 0) {
         e.hurtT -= dt;
         if (e.dying) {
+            e.body.position.y -= 8 * dt;
             if (e.hurtT <= 0) {
                 scene.remove(e.body);
-                enemies.splice(enemies.indexOf(e), 1);  
+                enemies.splice(enemies.indexOf(e), 1);
             }
         }
         return;
@@ -593,16 +594,15 @@ function damageEnemy(e) {
     if (e.dying) {
         return;
     }
-    e.hp--;
+
     e.attackT = -1; // interrupts their attack
     e.cooldown = 1;
     e.hurtT = e.actions.hurt.getClip().duration;
     playEnemy(e, 'hurt', true);
-    
-    if (e.hp <= 0) {
+
+
+    if (--e.hp <= 0) {
         e.dying = true;
-        e.hurtT = Math.max(e.hurtT, 1.5);
-        scene.remove(e.body);
         colliders.splice(colliders.indexOf(e.collider), 1);
     }
 }
