@@ -198,7 +198,17 @@ audioLoader.load("audio/grunt.mp3", function(buffer) {
     hurtSound.setVolume(0.5);
 });
 // enemy attack sound
-
+const hissSound = new THREE.Audio(listener);
+audioLoader.load("audio/hiss.mp3", function(buffer) {
+    hissSound.setBuffer(buffer);
+    hissSound.setVolume(0.5);
+});
+// happy sound
+const happySound = new THREE.Audio(listener);
+audioLoader.load("audio/happy.mp3", function(buffer) {
+    happySound.setBuffer(buffer);
+    happySound.setVolume(0.5);
+});
 // ocean ambiance
 const oceanSound = new THREE.Audio(listener);
 audioLoader.load("audio/ocean.mp3", function(buffer) {
@@ -654,6 +664,7 @@ function updateEnemy(e, dt) {
         e.attackT = 0;
         e.hasHit = false;
         playEnemy(e, 'attack', true);
+        hissSound.play();
     }
 
     let speed = 0;
