@@ -205,30 +205,6 @@ audioLoader.load("audio/Forbidden_Friendship.mp3", function(buffer) {
     music.play();
 })
 
-// ----------------------------------------------------
-// MODELS
-// ----------------------------------------------------
-// const SHOW_HITBOXES = false; 
-
-// // adds hitbox block manually
-// function addHitbox(x, z, width, depth, height = 4) {
-//     const block = new THREE.Mesh(
-//         new THREE.BoxGeometry(width, height, depth),
-//         new THREE.MeshBasicMaterial({ color: 0xff0000, wireframe: true, visible: SHOW_HITBOXES })
-//     );
-//     block.position.set(x, height / 2, z);
-//     scene.add(block);
-//     obstacles.push(block);
-// }
-
-// addHitbox(-5, 3, 2, 6);          // market stand
-// addHitbox(-17, 26, 12, 14, 8);   // inn
-// addHitbox(18, 29, 34, 9, 8);     // stable (covers the horses too)
-// addHitbox(3, -10, 1.2, 1.2);     // knight
-// addHitbox(-3, -10, 1.2, 1.2);    // knight
-// addHitbox(-13, -30, 20, 20, 6);      // market 1
-// addHitbox(15, -30, 20, 20, 6);      // market 2
-
 
 // VARIABLES
 const modelLoader = new GLTFLoader();
@@ -271,7 +247,7 @@ let playerHoverAction;
 let playerTurnLeftAction;
 let playerTurnRightAction;
 let animPhase = 'ground';  // 'ground', 'jumpUp', 'takeoff', 'flying', 'landing'
-
+const SHOW_HITBOXES = true; 
 
 // MAP
 let colGeo = null;
@@ -366,6 +342,50 @@ function collide(dt) {
     if (grounded) velocity.y = 0;   // standing on something, stop falling
 }
 
+function addCollider(object, radius, height) {
+    const c = {object, radius, height};
+
+    if (SHOW_HITBOXES) {
+        c.debug = new THREE.Mesh(
+            new THREE.CapsuleGeometry(radius, Math.max(0, height - radius * 2)),
+            new THREE.MeshBasicMaterial({ color: 0xff0000, wireframe: true })
+        );
+        scene.add(c.debug);
+    }
+
+    colliders.push(c);
+    return c;
+}
+
+function collideNPCs() {
+    const p = player.position;
+    const myY = p.y + RADIUS + FOOT_LIFT; // center of toothless's hitbox
+
+    for (const {object, radius, height} of colliders) {
+        const o = object.position;
+
+        // closest height on NPC's capsule to toothless
+        const y = THREE.MathUtils.clamp(myY, o.y, + radius, o.y + Math.max(radius, height, - radius));
+        const dy = myY - y;
+        const minDist = RADIUS + radius;
+        if (Math.abs(dy) >= minDist) {
+            continue;
+        }
+
+        const dx = p.x - o.x;
+        const dz = p.z - o.z;
+        const dist = Math.hypot(dx, dz);
+        const need = Math.sqrt(minDist * minDist - dy * dy);
+
+        if (dist < need && dist > 0.0001) {
+            // shove him sideways so he can't get stuck on anyon'es head
+            p.x += (dx / dist) * (need - dist);
+            p.z += (dz / dist) * (need - dist);
+        }
+    }
+}
+
+
 // ----------------------------------------------------
 // MODELS
 // ----------------------------------------------------
@@ -416,6 +436,7 @@ modelLoader.load('models/astrid.glb', (gltf) => {
     astrid.scale.set(2, 2, 2);
     astrid.rotation.y = 2;
     scene.add(astrid);
+    addCollider(astrid, 2, 3);
 
     const mixer = new THREE.AnimationMixer(astrid);
     const action = mixer.clipAction(gltf.animations[2]);
@@ -1069,6 +1090,7 @@ function animate() {
             player.position.addScaledVector(velocity, dt);
             player.position.y = Math.min(player.position.y, MAX_ALTITUDE);
             collide(dt);
+            collideNPCs();
         }
 
         updateTilt(dt);
@@ -1133,6 +1155,9 @@ function animate() {
     }
     controls.update();
 
+    for (const c of colliders) {
+        c.debug.position.copy(c.object.position).y += c.height / 2;
+    }
     renderer.render(scene, camera);
 }
 
