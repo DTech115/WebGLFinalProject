@@ -447,18 +447,20 @@ const DRAGON_TYPES = [
     {
         file: 'models/screaming_death.glb',
         scale: 20,
-        yaw: 0,
+        yaw: -0.5,
         hitbox: [10, 10],
-        anims: { fly: 6, chase: 6, attack: 3 },
+        anims: { fly: 6, chase: 6, attack: 3, hurt: 8 },
         homes: [[0, 100, 200]]
     },
     {
         file: 'models/boneknapper.glb',
-        scale: 10,
-        yaw: 0,
+        scale: 7,
+        yaw: -1.5,
         hitbox: [5, 5],
-        anims: { fly: 4, chase: 5, attack: 0 },
-        homes: [[0, 50, 150]]
+        anims: { fly: 4, chase: 5, attack: 0, hurt: 6 },
+        homes: [[0, 50, 150]],
+        recenter: true,
+        offsetY: -10
     }
 ]
 
@@ -479,6 +481,18 @@ function spawnEnemy(gltf, type, home) {
     model.rotation.y = type.yaw;
 
     const body = new THREE.Group();
+
+    // some dragons get anchored to the world radius, fix with this
+    if (type.recenter) {
+        model.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(model);
+        const mid = box.getCenter(new THREE.Vector3());
+        model.position.x -= mid.x;
+        model.position.y -= box.min.y;
+        model.position.z -= mid.z;
+    }
+    model.position.y += type.offsetY || 0;
+
     body.add(model);
     body.position.copy(home);
     scene.add(body);
@@ -490,7 +504,7 @@ function spawnEnemy(gltf, type, home) {
     for (const key in type.anims) {
         actions[key] = mixer.clipAction(gltf.animations[type.anims[key]]);
     }
-    const e = { body, home, actions, current: null, target: home.clone(), timer: 0, attackT: -1, cooldown: 0, hasHit: false, collider: addCollider(body, ...type.hitbox) };   // radius, height, length
+    const e = { body, home, actions, current: null, target: home.clone(), timer: 0, attackT: -1, cooldown: 0, hasHit: false, hp: 2, hurtT: 0, collider: addCollider(body, ...type.hitbox) };   // radius, height, length
     playEnemy(e, 'fly');
     enemies.push(e);
 }
@@ -509,6 +523,16 @@ const toTarget = new THREE.Vector3();
 const prey = new THREE.Vector3();
 
 function updateEnemy(e, dt) {
+    if (e.hurtT > 0) {
+        e.hurtT -= dt;
+        if (e.dying) {
+            if (e.hurtT <= 0) {
+                scene.remove(e.body);
+                enemies.splice(enemies.indexOf(e), 1);  
+            }
+        }
+        return;
+    }
     const pos = e.body.position;
     prey.copy(player.position).y += RADIUS + FOOT_LIFT;
     const capsuleHalfSegment = Math.max(0, e.collider.height - e.collider.radius * 2) / 2;
@@ -563,6 +587,30 @@ function updateEnemy(e, dt) {
     pos.z += Math.cos(e.body.rotation.y) * speed * dt;
     if (speed) pos.y += THREE.MathUtils.clamp(toTarget.y, -speed * dt, speed * dt);
 }
+
+// HURT THEM
+function damageEnemy(e) {
+    if (e.dying) {
+        return;
+    }
+    e.hp--;
+    e.attackT = -1; // interrupts their attack
+    e.cooldown = 1;
+    e.hurtT = e.actions.hurt.getClip().duration;
+    playEnemy(e, 'hurt', true);
+    
+    if (e.hp <= 0) {
+        e.dying = true;
+        e.hurtT = Math.max(e.hurtT, 1.5);
+        scene.remove(e.body);
+        colliders.splice(colliders.indexOf(e.collider), 1);
+    }
+}
+
+// test key until fire blasts
+window.addEventListener('keydown', ev => {
+    if (ev.key === 'f' && enemies[0]) damageEnemy(enemies[0]);
+});
 
 
 
