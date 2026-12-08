@@ -191,6 +191,14 @@ audioLoader.load("audio/blast.mp3", function(buffer) {
     shootSound.setBuffer(buffer);
     shootSound.setVolume(0.2);
 });
+// hurt sound
+const hurtSound = new THREE.Audio(listener);
+audioLoader.load("audio/grunt.mp3", function(buffer) {
+    hurtSound.setBuffer(buffer);
+    hurtSound.setVolume(0.5);
+});
+// enemy attack sound
+
 // ocean ambiance
 const oceanSound = new THREE.Audio(listener);
 audioLoader.load("audio/ocean.mp3", function(buffer) {
@@ -547,6 +555,8 @@ const WANDER_RADIUS = 200
 const ATTACK_REACH = 10;
 const ATTACK_COOLDOWN = 0.8;
 const ATTACK_SPEED = 1.5;
+let flapBuffer = null;
+audioLoader.load('audio/flying.mp3', buffer => flapBuffer = buffer);
 const enemies = [];
 let playerHits = 0;
 
@@ -581,6 +591,14 @@ function spawnEnemy(gltf, type, home) {
     }
     const e = { body, home, actions, current: null, target: home.clone(), timer: 0, attackT: -1, cooldown: 0, hasHit: false, hp: 3, dying: false, hurtT: 0, collider: addCollider(body, ...type.hitbox) };
     playEnemy(e, 'fly');
+
+    e.sound = new THREE.PositionalAudio(listener);
+    e.sound.setLoop(true);
+    e.sound.setRefDistance(20);
+    e.sound.setVolume(0.8);
+    e.sound.setPlaybackRate(1.1 + Math.random() * 0.3);
+    body.add(e.sound);
+
     enemies.push(e);
 }
 
@@ -598,6 +616,12 @@ const toTarget = new THREE.Vector3();
 const prey = new THREE.Vector3();
 
 function updateEnemy(e, dt) {
+    if (e.hurtT > 0) {
+        if (e.sound.isPlaying) e.sound.stop();
+    } else if (started && flapBuffer && !e.sound.isPlaying) {
+        if (!e.sound.buffer) e.sound.setBuffer(flapBuffer);
+        e.sound.play();
+    }
     if (e.hurtT > 0) {
         e.hurtT -= dt;
         if (e.dying) {
@@ -810,8 +834,8 @@ function hurtPlayer() {
     setHP((health - playerHits));
     animPhase = 'hurt';
     walkingSound.stop();
-    flyingSound.stop();
     playOnce(playerHurtAction, 0.5);
+    hurtSound.play();
 }
 
 function defeatPlayer() {
@@ -1228,7 +1252,6 @@ function animate() {
             walkingSound.stop();
 
             if (animPhase === 'flying') {
-                flyingSound.play();
                 // flapping while cruising, hovering while still
                 if (animPhase === 'flying') {
                     playerHoverAction.setLoop(THREE.LoopRepeat, Infinity);
@@ -1246,6 +1269,15 @@ function animate() {
         player.rotation.x = THREE.MathUtils.damp(player.rotation.x, 0, TILT_SMOOTH, dt);
         player.rotation.z = THREE.MathUtils.damp(player.rotation.z, 0, TILT_SMOOTH, dt);
     }
+
+    const flapping = mode === 'flying' && !defeated && animPhase !== 'hurt';
+
+    if (flapping && !flyingSound.isPlaying && flyingSound.buffer) {
+        flyingSound.play();
+    } else if (!flapping && flyingSound.isPlaying) {
+        flyingSound.stop();
+    }
+
     if (intro) {
         updateIntro(dt);
     } else {
