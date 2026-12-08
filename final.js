@@ -188,23 +188,27 @@ audioLoader.load("audio/walking.mp3", function(buffer) {
     walkingSound.setLoop(true);
     walkingSound.setVolume(0.8);
 });
-
-// shrek music
-// const shrekMusic = new THREE.PositionalAudio(listener);
-// audioLoader.load("audio/toothless.mp3", function(buffer) {
-//     shrekMusic.setBuffer(buffer);
-//     shrekMusic.setLoop(true);
-//     shrekMusic.setVolume(10);
-//     shrekMusic.setMaxDistance(20);
-//     // shrekMusic.setRolloffFactor(1);
-//     shrekMusic.play();
-// })
-
+// ocean ambiance
+const oceanSound = new THREE.Audio(listener);
+audioLoader.load("audio/ocean.mp3", function(buffer) {
+    oceanSound.setBuffer(buffer);
+    oceanSound.setLoop(true);
+    oceanSound.setVolume(0.8);
+    oceanSound.play();
+})
+// music
+const music = new THREE.Audio(listener);
+audioLoader.load("audio/Forbidden_Friendship.mp3", function(buffer) {
+    music.setBuffer(buffer);
+    music.setLoop(true);
+    music.setVolume(0.3);
+    music.play();
+})
 
 // ----------------------------------------------------
 // MODELS
 // ----------------------------------------------------
-const SHOW_HITBOXES = false; 
+// const SHOW_HITBOXES = false; 
 
 // // adds hitbox block manually
 // function addHitbox(x, z, width, depth, height = 4) {
@@ -999,6 +1003,21 @@ function animate() {
     const dt = Math.min(delta, 0.1);
     walkers.forEach(walker => updateWalker(walker, dt));
 
+    const oceanLevel = -50;
+
+    // Distance above the ocean
+    const height = camera.position.y - oceanLevel;
+
+    // Fade parameters
+    const fadeStart = 25;
+    const fadeEnd = 250;
+
+    // Calculate volume
+    const volume = (0.05 * THREE.MathUtils.clamp(1 - (height - fadeStart) / (fadeEnd - fadeStart), 0, 1));
+
+    oceanSound.setVolume(volume);
+
+    // player stuff
     if (player && !isPickingUp) {
         // turning
         if (keys['ArrowLeft'])  player.rotation.y += 2.5 * delta;
