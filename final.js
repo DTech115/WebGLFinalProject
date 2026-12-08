@@ -805,7 +805,6 @@ function setScore(score) {
     document.getElementById("score").innerHTML = score;
 }
 
-
 function setMessage(text) {
     document.getElementById("message").innerHTML = text;
 }
@@ -1059,6 +1058,8 @@ const playButton = document.createElement('button');
 playButton.textContent = 'Play!';
 playButton.style.cssText = 'position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:11; font-size:2rem; padding:12px 48px; cursor:pointer;';
 document.body.appendChild(playButton);
+
+// play starts intro
 playButton.onclick = () => {
     listener.context.resume();
     started = true;
@@ -1069,8 +1070,9 @@ playButton.onclick = () => {
     oceanSound.play();
 }
 
+// INTRO CINEMATIC
 function updateIntro(dt) {
-    if (!player || !colGeo) { // black until loading
+    if (!started || !player || !colGeo) { // black until loading
         return;
     }
 
