@@ -214,11 +214,6 @@ let playerMixer;
 let playerIdleAction;
 let playerWalkAction;
 let playerCurrentAction;
-let isPickingUp;
-let pickupMidpointReached;
-let pickupAction;
-let pendingWaffle;
-let waffles = [];
 let score = 0;
 let mode = 'walking';
 let onGround = false;
@@ -242,6 +237,7 @@ let playerHoverAction;
 let playerTurnLeftAction;
 let playerTurnRightAction;
 let playerHurtAction;
+let playerFireAction;
 let animPhase = 'ground';  // 'ground', 'jumpUp', 'takeoff', 'flying', 'landing'
 const SHOW_HITBOXES = true; 
 
@@ -404,6 +400,7 @@ modelLoader.load('models/night_fury.glb', (gltf) => {
     playerTurnLeftAction = playerMixer.clipAction(gltf.animations[18]);
     playerTurnRightAction = playerMixer.clipAction(gltf.animations[19]);
     playerHurtAction = playerMixer.clipAction(gltf.animations[5]);
+    playerFireAction = playerMixer.clipAction(gltf.animations[0]);
 
     playerMixer.addEventListener('finished', (event) => {
         if (event.action === playerFlyStartAction) {
@@ -416,15 +413,12 @@ modelLoader.load('models/night_fury.glb', (gltf) => {
         if (event.action === playerFlyEndAction && animPhase === 'landing') {
             animPhase = 'ground';
         }
-        if (event.action === playerHurtAction && animPhase === 'hurt') {
+        if (event.action === playerHurtAction && animPhase === 'hurt' || event.action === playerFireAction && animPhase === 'fire' ) {
             if (mode === 'flying') animPhase = 'flying';
             else if (onGround) animPhase = 'ground';
             else startFreeFall();
-        }
+        } 
     });
-
-    pickupAction = playerMixer.clipAction(gltf.animations[3]);
-    playerMixer.addEventListener('finished', finishPickupAnimation);
 
     playerIdleAction.play();
     playerCurrentAction = playerIdleAction;
@@ -511,7 +505,7 @@ function spawnEnemy(gltf, type, home) {
     for (const key in type.anims) {
         actions[key] = mixer.clipAction(gltf.animations[type.anims[key]]);
     }
-    const e = { body, home, actions, current: null, target: home.clone(), timer: 0, attackT: -1, cooldown: 0, hasHit: false, hp: 2, hurtT: 0, collider: addCollider(body, ...type.hitbox) };
+    const e = { body, home, actions, current: null, target: home.clone(), timer: 0, attackT: -1, cooldown: 0, hasHit: false, hp: 3, dying: false, hurtT: 0, collider: addCollider(body, ...type.hitbox) };
     playEnemy(e, 'fly');
     enemies.push(e);
 }
@@ -601,6 +595,101 @@ function updateEnemy(e, dt) {
     if (speed) pos.y += THREE.MathUtils.clamp(toTarget.y, -speed * dt, speed * dt);
 }
 
+// PLASMA BLAST
+let fireModel;
+const fireballs = [];
+let lastShot = 0;
+const FIRE_SPEED = 70;
+const FIRE_COOLDOWN = 800;
+
+modelLoader.load('models/blast.glb', gltf => fireModel = gltf.scene);
+
+function shoot() {
+    if (animPhase === 'hurt') {
+        return;
+    }
+    if (!player || !fireModel || intro) {
+        return;
+    }
+    if (performance.now() - lastShot < FIRE_COOLDOWN) {
+        return;
+    }
+    lastShot = performance.now();
+    animPhase = 'fire';
+    walkingSound.stop();
+    playOnce(playerFireAction, 2);
+
+    const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(player.quaternion);
+    const start = player.position.clone().addScaledVector(dir, 6);
+    start.y += 1;                              // mouth height
+
+    // aim assist: pick the dragon closest to where he's facing
+    let best = 0.97;                           // closer to 1 = stricter
+    const aim = dir.clone();
+    for (const e of enemies) {
+        if (e.dying) continue;
+        const to = e.body.position.clone();
+        to.y += e.collider.height / 2;
+        to.sub(start);
+        if (to.length() > 200) continue;
+        to.normalize();
+        if (to.dot(dir) > best) { best = to.dot(dir); aim.copy(to); }
+    }
+
+    const ball = new THREE.Group();
+    const model = fireModel.clone();
+    model.scale.setScalar(0.001);                  // tune size
+    model.rotation.x = -Math.PI / 2;
+    ball.add(model);
+    ball.position.copy(start);
+    ball.lookAt(start.clone().add(aim));
+    scene.add(ball);
+    fireballs.push({ ball, dir: aim, life: 3 });
+}
+
+const fireRay = new THREE.Ray();
+
+function updateFireballs(dt) {
+    for (let i = fireballs.length - 1; i >= 0; i--) {
+        const f = fireballs[i];
+        const pos = f.ball.position;
+        const step = FIRE_SPEED * dt;
+
+        let gone = (f.life -= dt) <= 0;
+
+        // did it smack into Berk?
+        if (colGeo) {
+            fireRay.set(pos, f.dir);
+            const wall = colGeo.boundsTree.raycastFirst(fireRay, THREE.DoubleSide);
+            if (wall && wall.distance <= step) gone = true;
+        }
+
+        pos.addScaledVector(f.dir, step);
+
+        // did it smack into a dragon?
+        for (const e of enemies) {
+            if (gone || e.dying) continue;
+            const { radius, height } = e.collider;
+            const base = e.body.position;
+            const y = THREE.MathUtils.clamp(pos.y, base.y + radius,
+                                            base.y + Math.max(radius, height - radius));
+            if (Math.hypot(pos.x - base.x, pos.y - y, pos.z - base.z) < radius + 2) {
+                damageEnemy(e);
+                gone = true;
+            }
+        }
+
+        if (gone) {
+            scene.remove(f.ball);
+            fireballs.splice(i, 1);
+        }
+    }
+}
+
+window.addEventListener('keydown', ev => {
+    if (ev.code === 'KeyF' && !ev.repeat) shoot();
+});
+
 // HURT THEM
 function damageEnemy(e) {
     if (e.dying) {
@@ -627,21 +716,7 @@ function hurtPlayer() {
     playOnce(playerHurtAction, 0.5);
 }
 
-// test key until fire blasts
-window.addEventListener('keydown', ev => {
-    if (ev.key === 'f' && enemies[0]) damageEnemy(enemies[0]);
-});
 
-
-
-window.addEventListener(
-    "keydown",
-    (event) => {
-        if(event.key === "e") {
-            checkInteraction();
-        }
-    }
-);
 window.addEventListener(
     'keydown',
     (e) => {
@@ -675,48 +750,6 @@ window.addEventListener(
     }
 );
 
-function checkInteraction() {
-    if (!player || isPickingUp) {
-        return;
-    }
-
-    const direction = new THREE.Vector3(0, 0, 1).applyQuaternion(player.quaternion);
-    const origin = player.position.clone();
-    origin.y += 1;
-    raycaster.set(origin, direction);
-    raycaster.far = 4;
-
-    const hit = raycaster.intersectObjects(waffles, true)[0];
-    if (!hit) {
-        return;
-    }
-
-    const waffle = waffles.find(candidate => {
-        let object = hit.object;
-        while (object && object !== candidate) {
-            object = object.parent;
-        }
-        return object === candidate;
-    });
-    if (!waffle) {
-        return;
-    }
-
-    if (playPickupAnimation()) {
-        pendingWaffle = waffle;
-    }
-}
-
-function collectWaffle() {
-    interactSound.play();
-    score++;
-    setScore(score);
-    if (score >= 3) {
-        setMessage( "YOU GOT ALL THE WAFFLES! Mmmmmm");
-    } else {
-        setMessage( "WAFFLE Collected!");
-    }
-}
 
 function setScore(score) {
     document.getElementById("score").innerHTML = score;
@@ -724,65 +757,6 @@ function setScore(score) {
 
 function setMessage(text) {
     document.getElementById("message").innerHTML = text;
-}
-
-// Start the one-shot animation used when the player reaches for a waffle.
-function playPickupAnimation()
-{
-    if(!pickupAction)
-        return false;
-
-    playerCurrentAction?.fadeOut(0.1);
-    isPickingUp = true;
-    pickupMidpointReached = false;
-    pickupAction.reset();
-    pickupAction.setLoop(THREE.LoopOnce, 1);
-    pickupAction.clampWhenFinished = true;
-    pickupAction.fadeIn(0.1).play();
-    playerCurrentAction = pickupAction;
-    waffleSound.play();
-    return true;
-}
-
-// Register a pickup at the midpoint of its reach animation.
-function updatePickupProgress()
-{
-    if(!isPickingUp || !pickupAction || pickupMidpointReached)
-        return;
-
-    const midpoint = pickupAction.getClip().duration / 2;
-    if(pickupAction.time >= midpoint)
-        finishPickup();
-}
-
-
-// Return to idle when the one-shot pickup animation ends.
-function finishPickupAnimation(event)
-{
-    if(event.action !== pickupAction)
-        return;
-
-    if (pickupAction.time >= pickupAction.getClip().duration / 2) {
-        finishPickup();
-    }
-    isPickingUp = false;
-    setAction(playerIdleAction);
-}
-
-function finishPickup()
-{
-    if(pickupMidpointReached)
-        return;
-
-    pickupMidpointReached = true;
-    if (!pendingWaffle) {
-        return;
-    }
-
-    scene.remove(pendingWaffle);
-    waffles.splice(waffles.indexOf(pendingWaffle), 1);
-    pendingWaffle = null;
-    collectWaffle();
 }
 
 
@@ -1035,12 +1009,12 @@ function animate() {
     for (const mixer of mixers) {
         mixer.update(delta);
     }
-    updatePickupProgress();
 
     const dt = Math.min(delta, 0.1);
 
     if (player && !intro) {
         enemies.forEach(e => updateEnemy(e, dt));
+        updateFireballs(dt);
     }
 
     const oceanLevel = -50;
@@ -1058,7 +1032,7 @@ function animate() {
     oceanSound.setVolume(volume);
 
     // player stuff
-    if (player && !isPickingUp && !intro) {
+    if (player && !intro) {
         // turning
         if (keys['ArrowLeft'])  player.rotation.y += 2.5 * delta;
         if (keys['ArrowRight']) player.rotation.y -= 2.5 * delta;
