@@ -317,6 +317,9 @@ const capPoint = new THREE.Vector3();
 const pushDir = new THREE.Vector3();
 const newFeet = new THREE.Vector3();
 
+// holds all models with collisions
+const colliders = [];
+
 // NEW COLLISION DETECTION FOR MAP!
 function collide(dt) {
     const p = player.position;
@@ -363,6 +366,9 @@ function collide(dt) {
     if (grounded) velocity.y = 0;   // standing on something, stop falling
 }
 
+// ----------------------------------------------------
+// MODELS
+// ----------------------------------------------------
 // PLAYER [toothless]
 modelLoader.load('models/night_fury.glb', (gltf) => {
     player = gltf.scene;
@@ -402,6 +408,21 @@ modelLoader.load('models/night_fury.glb', (gltf) => {
     playerCurrentAction = playerIdleAction;
     mixers.push(playerMixer);
 });
+
+// ASTRID NPC
+modelLoader.load('models/astrid.glb', (gltf) => {
+    const astrid = gltf.scene;
+    astrid.position.set(0, 12.7, 190);
+    astrid.scale.set(2, 2, 2);
+    astrid.rotation.y = 2;
+    scene.add(astrid);
+
+    const mixer = new THREE.AnimationMixer(astrid);
+    const action = mixer.clipAction(gltf.animations[2]);
+    action.play();
+    mixers.push(mixer);
+})
+//
 
 // MODELS OMMITTED
 // // Market Stand
