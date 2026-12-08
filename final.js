@@ -602,8 +602,19 @@ let lastShot = 0;
 const FIRE_SPEED = 70;
 const FIRE_COOLDOWN = 800;
 
-modelLoader.load('models/blast.glb', gltf => fireModel = gltf.scene);
-
+modelLoader.load('models/blast.glb', gltf => {
+    fireModel = gltf.scene;
+    fireModel.traverse(o => {
+        if (o.isMesh) {
+            o.material = new THREE.MeshBasicMaterial({
+                color: 0xb066ff,                   // plasma purple
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+        }
+    });
+});
 function shoot() {
     if (animPhase === 'hurt') {
         return;
@@ -636,6 +647,7 @@ function shoot() {
         if (to.dot(dir) > best) { best = to.dot(dir); aim.copy(to); }
     }
 
+    
     const ball = new THREE.Group();
     const model = fireModel.clone();
     model.scale.setScalar(0.001);                  // tune size
