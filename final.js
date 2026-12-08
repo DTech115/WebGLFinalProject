@@ -456,8 +456,9 @@ modelLoader.load('models/astrid.glb', (gltf) => {
     const action = mixer.clipAction(gltf.animations[2]);
     action.play();
     mixers.push(mixer);
-})
+});
 // FRIENDLY DRAGONS
+// hookfang
 modelLoader.load('models/hookfang.glb', (gltf) => {
     const hookfang = gltf.scene;
     hookfang.position.set(-12, 17, 210);
@@ -470,7 +471,21 @@ modelLoader.load('models/hookfang.glb', (gltf) => {
     const action = mixer.clipAction(gltf.animations[19]);
     action.play();
     mixers.push(mixer);
-})
+});
+// stormfly
+modelLoader.load('models/cloud_jumper.glb', (gltf) => {
+    const deadly_nadder = gltf.scene;
+    deadly_nadder.position.set(-25, 20, 220);
+    deadly_nadder.scale.setScalar(7);
+    deadly_nadder.rotation.y = 2;
+    scene.add(deadly_nadder);
+    addCollider(deadly_nadder, 3, 4);
+
+    const mixer = new THREE.AnimationMixer(deadly_nadder);
+    const action = mixer.clipAction(gltf.animations[17]);
+    action.play();
+    mixers.push(mixer);
+});
 
 // ---------------------------
 // ENEMY DRAGONS
