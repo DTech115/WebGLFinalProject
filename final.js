@@ -1,6 +1,7 @@
 // TO ADD:
 // - sfx
 // - friendly dragosn chilling
+// - funni transformation into toothless dance
 
 // EXTRA GAMEPLAY PLAN:
 // - toothless [player] must find the light fury
@@ -779,6 +780,9 @@ function hurtPlayer() {
 }
 
 function defeatPlayer() {
+    if (isSilly) {
+        toggleSilly();
+    }
     defeated = true;
     animPhase = 'defeated'
     mode = 'walking';
@@ -1218,7 +1222,56 @@ function animate() {
     for (const c of colliders) {
         c.debug.position.copy(c.object.position).y += c.height / 2;
     }
+
+    if (isSilly) {
+        silly.position.copy(player.position);
+    }
+
     renderer.render(scene, camera);
 }
+
+// TOOTHLESS DANCE TRANSFORMATION
+let silly;
+let isSilly = false;
+
+modelLoader.load('models/toothless_dance.glb', gltf => {
+    silly = gltf.scene;
+    silly.rotation.z = -0.7;
+    silly.rotation.y = 1.5;
+    // silly.rotation.x = 2;
+    silly.scale.setScalar(5);
+    silly.visible = false;
+    scene.add(silly);
+
+    const mixer = new THREE.AnimationMixer(silly);
+    mixer.clipAction(gltf.animations[0]).play();
+    mixers.push(mixer);
+});
+
+const sillyMusic = new THREE.Audio(listener);
+audioLoader.load('audio/toothless.mp3', buffer => {
+    sillyMusic.setBuffer(buffer);
+    sillyMusic.setLoop(true);
+    sillyMusic.setVolume(2);
+});
+
+function toggleSilly() {
+    if (!player || !silly) return;
+    isSilly = !isSilly;
+    silly.visible = isSilly;
+    player.visible = !isSilly;
+
+    if (isSilly) {
+        music.pause();
+        sillyMusic.play();
+    } else {
+        sillyMusic.stop();
+        music.play();
+    }
+}
+
+window.addEventListener('keydown', ev => {
+    if (ev.key === '0' && !ev.repeat && started && !defeated) toggleSilly();
+});
 
 animate();
