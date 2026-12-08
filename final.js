@@ -238,6 +238,9 @@ let playerTurnLeftAction;
 let playerTurnRightAction;
 let playerHurtAction;
 let playerFireAction;
+let playerDefeatedAction;
+let defeated = false;
+const health = 5;
 let animPhase = 'ground';  // 'ground', 'jumpUp', 'takeoff', 'flying', 'landing'
 const SHOW_HITBOXES = true; 
 
@@ -414,6 +417,7 @@ modelLoader.load('models/night_fury.glb', (gltf) => {
     playerTurnRightAction = playerMixer.clipAction(gltf.animations[19]);
     playerHurtAction = playerMixer.clipAction(gltf.animations[5]);
     playerFireAction = playerMixer.clipAction(gltf.animations[0]);
+    playerDefeatedAction = playerMixer.clipAction(gltf.animations[7]);
 
     playerMixer.addEventListener('finished', (event) => {
         if (event.action === playerFlyStartAction) {
@@ -558,7 +562,8 @@ function updateEnemy(e, dt) {
     );
     const gap = Math.hypot(prey.x - pos.x, prey.y - closestY, prey.z - pos.z)
                 - e.collider.radius - RADIUS;
-    const hunting = player.position.distanceTo(e.home) < WANDER_RADIUS;
+
+    const hunting = !defeated && player.position.distanceTo(e.home) < WANDER_RADIUS;
     e.cooldown -= dt;
 
     if (e.attackT < 0 && hunting && gap < ATTACK_REACH && e.cooldown <= 0) {
@@ -734,18 +739,33 @@ function damageEnemy(e) {
 }
 // HURT YOU
 function hurtPlayer() {
-    playerHits++;
-    console.log('hit!', playerHits);
+    if (defeated) {
+        return;
+    }
+    if (++playerHits >= health) {
+        return defeatPlayer();
+    }
+    
     animPhase = 'hurt';
     walkingSound.stop();
     playOnce(playerHurtAction, 0.5);
+}
+
+function defeatPlayer() {
+    defeated = true;
+    animPhase = 'defeated'
+    mode = 'walking';
+    walkingSound.stop();
+    controls.enabled = false;
+    setAction(playerDefeatedAction);
+    setMessage('Toothless was defeated!');
 }
 
 
 window.addEventListener(
     'keydown',
     (e) => {
-        if (intro || e.key !== ' ' || e.repeat) {
+        if (defeated || intro || e.key !== ' ' || e.repeat) {
             return
         }
         e.preventDefault();
@@ -1057,7 +1077,7 @@ function animate() {
     oceanSound.setVolume(volume);
 
     // player stuff
-    if (player && !intro) {
+    if (player && !intro && !defeated) {
         // turning
         if (keys['ArrowLeft'])  player.rotation.y += 2.5 * delta;
         if (keys['ArrowRight']) player.rotation.y -= 2.5 * delta;
@@ -1147,6 +1167,13 @@ function animate() {
         }
     }
 
+    if (defeated && colGeo) {
+        const p = player.position;
+        const ground = groundHeightAt(p.x, p.y + 1.5, p.z) ?? -50;
+        p.y = Math.max(ground, p.y - 8 * dt);
+        player.rotation.x = THREE.MathUtils.damp(player.rotation.x, 0, TILT_SMOOTH, dt);
+        player.rotation.z = THREE.MathUtils.damp(player.rotation.z, 0, TILT_SMOOTH, dt);
+    }
     if (intro) {
         updateIntro(dt);
     } else {
