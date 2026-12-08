@@ -230,7 +230,6 @@ const modelLoader = new GLTFLoader();
 const clock = new THREE.Clock();
 const mixers = [];
 const keys = {};
-const obstacleBoxes = obstacles.map(m => new THREE.Box3().setFromObject(m));
 let player;
 const playerSpeed = 20;
 let playerMixer;
@@ -262,10 +261,12 @@ let playerTurnRightAction;
 let playerHurtAction;
 let playerFireAction;
 let playerDefeatedAction;
+let playerWinAction;
 let defeated = false;
+let victory = false;
 const health = 5;
 let animPhase = 'ground';  // 'ground', 'jumpUp', 'takeoff', 'flying', 'landing'
-const SHOW_HITBOXES = true; 
+const SHOW_HITBOXES = false; 
 
 // MAP
 let colGeo = null;
@@ -441,6 +442,7 @@ modelLoader.load('models/night_fury.glb', (gltf) => {
     playerHurtAction = playerMixer.clipAction(gltf.animations[5]);
     playerFireAction = playerMixer.clipAction(gltf.animations[0]);
     playerDefeatedAction = playerMixer.clipAction(gltf.animations[7]);
+    playerWinAction = playerMixer.clipAction(gltf.animations[13]);
 
     playerMixer.addEventListener('finished', (event) => {
         if (event.action === playerFlyStartAction) {
@@ -862,6 +864,20 @@ function defeatPlayer() {
     setMessage('Toothless was defeated!');
 }
 
+function winGame() {
+    victory = true;
+    defeated = true;  // for input lockout
+    animPhase = 'won';
+    mode = 'walking';
+    
+    if (!isSilly) {
+        setAction(playerWinAction);
+    }
+    walkingSound.stop();
+    controls.enabled = false;
+    setMessage('YOU DID IT!');
+}
+
 
 window.addEventListener(
     'keydown',
@@ -1088,7 +1104,7 @@ let introLanding = false;
 
 // black curtain!
 const fade = document.createElement('div');
-// fade.style.cssText = 'position:fixed; inset:0; background:black; z-index:10; pointer-events:none; transition:opacity 2s;';
+fade.style.cssText = 'position:fixed; inset:0; background:black; z-index:10; pointer-events:none; transition:opacity 2s;';
 document.body.appendChild(fade);
 let started = false;
 fade.style.pointerEvents = 'auto';
@@ -1102,12 +1118,13 @@ document.body.appendChild(playButton);
 playButton.onclick = () => {
     listener.context.resume();
     started = true;
-    // intro = true;
+    intro = true;
     playButton.remove();
     fade.style.pointerEvents = 'none';
     setMessage('Dragons defeated:');
     setScore(score)
     setHP(health);
+    happySound.play();
     music.play();
     oceanSound.play();
 }
@@ -1273,7 +1290,12 @@ function animate() {
         }
     }
 
-    if (defeated && colGeo) {
+    if (player && score >= 4 && !defeated) {
+        winGame();
+    }
+
+    // floats down on defeat
+    if (defeated && !victory && colGeo) {
         const p = player.position;
         const ground = groundHeightAt(p.x, p.y + 1.5, p.z) ?? -50;
         p.y = Math.max(ground, p.y - 8 * dt);
@@ -1298,9 +1320,9 @@ function animate() {
         controls.update();
     }
 
-    for (const c of colliders) {
-        c.debug.position.copy(c.object.position).y += c.height / 2;
-    }
+    // for (const c of colliders) {
+    //     c.debug.position.copy(c.object.position).y += c.height / 2;
+    // }
 
     if (isSilly) {
         silly.position.copy(player.position);
