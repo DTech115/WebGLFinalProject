@@ -714,7 +714,7 @@ window.addEventListener(
 window.addEventListener(
     'keydown',
     (e) => {
-        if (e.key !== ' ' || e.repeat) {
+        if (intro || e.key !== ' ' || e.repeat) {
             return
         }
         e.preventDefault();
@@ -1029,6 +1029,56 @@ function updateBank(dt) {
     player.rotation.z = THREE.MathUtils.damp(player.rotation.z, target, TILT_SMOOTH, dt);
 }
 
+// intro camera
+const SPAWN = new THREE.Vector3(0, 13, 200);
+const INTRO_START = new THREE.Vector3(0, 55, 260);
+const INTRO_TIME = 3.5;
+
+let intro = true;
+let introT = 0;
+let introLanding = false;
+
+// black curtain!
+const fade = document.createElement('div');
+fade.style.cssText = 'position:fixed; inset:0; background:black; z-index:10; pointer-events:none; transition:opacity 2s;';
+document.body.appendChild(fade);
+
+function updateIntro(dt) {
+    if (!player || !colGeo) { // black until loading
+        return;
+    }
+
+    if (introT === 0) {
+        fade.style.opacity = 0;
+        controls.enabled = false;
+        setAction(playerFlyAction);
+        camera.position.set(SPAWN.x, SPAWN.y + 4, SPAWN.z + 14);
+    }
+
+    introT += dt;
+    const t = Math.min(introT / INTRO_TIME, 1);
+    const ease = 1 - Math.pow(1 - t, 3);    // fast, then gentle
+
+    player.position.lerpVectors(INTRO_START, SPAWN, ease);
+    player.rotation.x = 0.5 * (1 - t);  // nose down, then levelling out
+
+    if (t > 0.75 && !introLanding) {
+        introLanding = true;
+        startLanding(LAND_SPEED);
+    }
+
+    // camera waits & watches
+    controls.target.copy(player.position).y += 1.5;
+    camera.lookAt(controls.target);
+
+    if (t === 1) {
+        intro = false;
+        controls.enabled = true;
+        lastPlayerPos.copy(player.position);
+        cameraStart = true;
+    }
+}
+
 // ----------------------------------------------------
 // Animation Loop
 // ----------------------------------------------------
@@ -1060,7 +1110,7 @@ function animate() {
     oceanSound.setVolume(volume);
 
     // player stuff
-    if (player && !isPickingUp) {
+    if (player && !isPickingUp && !intro) {
         // turning
         if (keys['ArrowLeft'])  player.rotation.y += 2.5 * delta;
         if (keys['ArrowRight']) player.rotation.y -= 2.5 * delta;
@@ -1150,10 +1200,14 @@ function animate() {
         }
     }
 
-    if (player) {
-        updateCamera(dt);
+    if (intro) {
+        updateIntro(dt);
+    } else {
+        if (player) {
+            updateCamera(dt);
+        }
+        controls.update();
     }
-    controls.update();
 
     for (const c of colliders) {
         c.debug.position.copy(c.object.position).y += c.height / 2;
